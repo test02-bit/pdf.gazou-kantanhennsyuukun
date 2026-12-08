@@ -1,0 +1,2729 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF・画像 かんたん編集くん</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts (Noto Sans JP) & Material Symbols Outlined -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400..600,0..1,0" rel="stylesheet">
+
+  <!-- PDF.js (3.11.174), pdf-lib (1.17.1), JSZip (3.10.1) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans JP"', 'sans-serif'],
+          },
+          colors: {
+            md: {
+              bg: '#F6F7F4',
+              surface: '#FFFFFF',
+              container: '#ECEFE9',
+              containerHigh: '#E2E6DF',
+              primary: '#48665A',
+              primaryHover: '#3B554B',
+              onPrimary: '#FFFFFF',
+              primaryContainer: '#CFE5DA',
+              onPrimaryContainer: '#0F261E',
+              secondary: '#58625C',
+              secondaryContainer: '#DBE5DE',
+              onSecondaryContainer: '#151F1A',
+              outline: '#C4CAC4',
+              outlineStrong: '#757B75',
+              textMain: '#1B1C1A',
+              textSub: '#454844',
+              error: '#BA1A1A',
+              errorContainer: '#FFDAD6',
+              onErrorContainer: '#410002',
+            }
+          },
+          borderRadius: {
+            'card': '20px',
+          },
+          boxShadow: {
+            'm3-1': '0 1px 3px rgba(27, 28, 26, 0.06), 0 2px 8px rgba(27, 28, 26, 0.04)',
+            'm3-2': '0 6px 18px rgba(27, 28, 26, 0.12)',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --md-bg: #F6F7F4;
+      --md-surface: #FFFFFF;
+      --md-surface-container: #ECEFE9;
+      --md-surface-container-high: #E2E6DF;
+      --md-primary: #48665A;
+      --md-primary-hover: #3B554B;
+      --md-on-primary: #FFFFFF;
+      --md-primary-container: #CFE5DA;
+      --md-on-primary-container: #0F261E;
+      --md-secondary: #58625C;
+      --md-secondary-container: #DBE5DE;
+      --md-on-secondary-container: #151F1A;
+      --md-outline: #C4CAC4;
+      --md-outline-strong: #757B75;
+      --md-text-main: #1B1C1A;
+      --md-text-sub: #454844;
+      --md-error: #BA1A1A;
+      --md-error-container: #FFDAD6;
+      --md-on-error-container: #410002;
+    }
+
+    body {
+      background-color: var(--md-bg);
+      color: var(--md-text-main);
+      font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 450, 'GRAD' 0, 'opsz' 20;
+      vertical-align: middle;
+      user-select: none;
+      line-height: 1;
+    }
+    .icon-filled {
+      font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20;
+    }
+
+    /* Material Design 3 Ripple Effect */
+    .ripple {
+      position: relative;
+      overflow: hidden;
+      transform: translate3d(0, 0, 0);
+    }
+    .ripple-span {
+      position: absolute;
+      border-radius: 50%;
+      transform: scale(0);
+      animation: ripple-anim 500ms cubic-bezier(0.2, 0, 0, 1);
+      background-color: rgba(255, 255, 255, 0.35);
+      pointer-events: none;
+    }
+    .ripple-dark .ripple-span {
+      background-color: rgba(72, 102, 90, 0.16);
+    }
+    @keyframes ripple-anim {
+      to {
+        transform: scale(3.5);
+        opacity: 0;
+      }
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #ECEFE9;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #C4CAC4;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #8F9890;
+    }
+
+    /* Dropzone Active State */
+    .dropzone-active {
+      border-color: var(--md-primary) !important;
+      background-color: #EAF3EE !important;
+    }
+
+    /* Page Card Transitions & Drag Reorder Indicators */
+    .page-card {
+      position: relative;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background-color 0.16s ease, opacity 0.16s ease;
+    }
+    .page-card:hover {
+      box-shadow: 0 4px 12px rgba(27, 28, 26, 0.09);
+    }
+    .page-card.is-dragging {
+      opacity: 0.38;
+      transform: scale(0.96);
+      border-style: dashed !important;
+      border-color: var(--md-primary) !important;
+    }
+    .page-card.drop-before::before,
+    .page-card.drop-after::after {
+      content: '';
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      width: 5px;
+      background-color: var(--md-primary);
+      border-radius: 9999px;
+      box-shadow: 0 0 0 3px #CFE5DA;
+      z-index: 20;
+      pointer-events: none;
+    }
+    .page-card.drop-before::before {
+      left: -10px;
+    }
+    .page-card.drop-after::after {
+      right: -10px;
+    }
+    .page-card.drop-before,
+    .page-card.drop-after {
+      background-color: #E7F2EC !important;
+    }
+
+    /* Thumbnail Smooth Rotation */
+    .thumb-rotatable {
+      transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
+    }
+
+    /* Touch Drag Handle */
+    .drag-handle {
+      touch-action: none;
+    }
+
+    /* Material Design 3 Range Slider (Zoom Knob / つまみ) */
+    .md3-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 8px;
+      border-radius: 9999px;
+      background: linear-gradient(to right, #8CD0B1 0%, #8CD0B1 var(--slider-pct, 20%), rgba(255, 255, 255, 0.24) var(--slider-pct, 20%), rgba(255, 255, 255, 0.24) 100%);
+      outline: none;
+      cursor: pointer;
+    }
+    .md3-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #CFE5DA;
+      border: 3px solid #48665A;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.38);
+      cursor: grab;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+    }
+    .md3-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+      background: #FFFFFF;
+      box-shadow: 0 0 0 6px rgba(207, 229, 218, 0.25);
+    }
+    .md3-slider::-webkit-slider-thumb:active {
+      cursor: grabbing;
+      transform: scale(1.22);
+    }
+    .md3-slider::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #CFE5DA;
+      border: 3px solid #48665A;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.38);
+      cursor: grab;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    .md3-slider::-moz-range-thumb:hover {
+      transform: scale(1.15);
+      background: #FFFFFF;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-md-primaryContainer selection:text-md-onPrimaryContainer">
+
+  <!-- ================= TOP APP BAR & 3-MODE TABS ================= -->
+  <header class="sticky top-0 z-30 bg-md-surface/95 backdrop-blur-md border-b border-md-containerHigh">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-md-primaryContainer text-md-onPrimaryContainer flex items-center justify-center shadow-sm">
+          <span class="material-symbols-outlined text-[22px]">auto_awesome_mosaic</span>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-md-textMain leading-tight">
+            PDF・画像 かんたん編集ツール
+          </h1>
+          <p class="text-[11px] text-md-textSub hidden sm:block">
+            分割・抽出 ／ 結合・まとめ ／ 並び替え・回転（すべて同じ操作で完結）
+          </p>
+        </div>
+      </div>
+
+      <!-- Center Main Tabs (Shared State Across All 3 Tabs) -->
+      <nav aria-label="作業モード切替" class="order-3 lg:order-2 w-full lg:w-auto">
+        <div class="grid grid-cols-3 lg:inline-grid bg-md-container p-1 rounded-full border border-md-outline/60 w-full lg:w-auto">
+          <button type="button" data-main-tab="split"
+                  class="main-tab-btn ripple ripple-dark px-3 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all bg-md-primaryContainer text-md-onPrimaryContainer shadow-sm">
+            <span class="material-symbols-outlined text-[18px]">call_split</span>
+            <span>分割・抽出</span>
+          </button>
+          <button type="button" data-main-tab="merge"
+                  class="main-tab-btn ripple ripple-dark px-3 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-all text-md-textSub hover:text-md-textMain">
+            <span class="material-symbols-outlined text-[18px]">merge</span>
+            <span>結合・まとめ</span>
+          </button>
+          <button type="button" data-main-tab="rotate"
+                  class="main-tab-btn ripple ripple-dark px-3 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-all text-md-textSub hover:text-md-textMain">
+            <span class="material-symbols-outlined text-[18px]">rotate_right</span>
+            <span>回転</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- Privacy Badge -->
+      <div class="order-2 lg:order-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-md-container text-md-secondary text-xs font-medium">
+        <span class="material-symbols-outlined text-[16px] text-md-primary">shield_lock</span>
+        <span>サーバー送信なし・社内安心</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hidden File Input (accept switches dynamically between PDF and Image) -->
+  <input type="file" id="unifiedFileInput" accept="application/pdf,.pdf" multiple class="hidden">
+
+  <!-- ================= MAIN CONTENT ================= -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+    <!-- Beginner Step Guide Badges -->
+    <div aria-label="操作ステップ案内" class="bg-md-surface rounded-2xl px-4 py-2.5 shadow-m3-1 border border-md-containerHigh flex flex-wrap items-center justify-center sm:justify-between gap-2 text-xs">
+      <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-4">
+        <div id="stepBadge1" class="inline-flex items-center gap-1.5 font-bold text-md-onPrimaryContainer bg-md-primaryContainer px-3 py-1 rounded-full">
+          <span class="w-4 h-4 rounded-full bg-md-primary text-white text-[10px] flex items-center justify-center">1</span>
+          <span>種別を選ぶ（PDF / 画像）</span>
+        </div>
+        <span class="material-symbols-outlined text-md-outlineStrong text-[16px] hidden sm:inline">chevron_right</span>
+        <div id="stepBadge2" class="inline-flex items-center gap-1.5 font-bold text-md-onPrimaryContainer bg-md-primaryContainer px-3 py-1 rounded-full">
+          <span class="w-4 h-4 rounded-full bg-md-primary text-white text-[10px] flex items-center justify-center">2</span>
+          <span>ファイルを入れる（複数・追加OK）</span>
+        </div>
+        <span class="material-symbols-outlined text-md-outlineStrong text-[16px] hidden sm:inline">chevron_right</span>
+        <div id="stepBadge3" class="inline-flex items-center gap-1.5 font-medium text-md-textSub bg-md-container px-3 py-1 rounded-full">
+          <span class="w-4 h-4 rounded-full bg-md-secondary text-white text-[10px] flex items-center justify-center">3</span>
+          <span>ドラッグ並び替え・拡大確認して保存</span>
+        </div>
+      </div>
+      <span class="text-[11px] text-md-textSub hidden xl:inline">PDFと画像を混ぜて1つのファイルにまとめることもできます</span>
+    </div>
+
+    <!-- =================================================================== -->
+    <!-- EMPTY STATE: INITIAL UPLOAD CARD WITH PDF / IMAGE SWITCHER          -->
+    <!-- =================================================================== -->
+    <section id="emptyUploadSection" class="max-w-2xl mx-auto pt-2">
+      <div class="bg-md-surface rounded-card p-6 sm:p-10 shadow-m3-1 border border-md-containerHigh space-y-6">
+
+        <!-- Step 1: Prominent PDF vs Image Segmented Switch -->
+        <div class="space-y-2 text-center">
+          <p class="text-xs font-bold text-md-primary tracking-wide">STEP 1：読み込みたいファイルの種類を選んでください</p>
+          <div class="inline-grid grid-cols-2 bg-md-container p-1.5 rounded-full border border-md-outline/80 w-full max-w-md mx-auto">
+            <button type="button" data-file-kind="pdf"
+                    class="kind-switch-btn ripple ripple-dark py-2.5 px-4 rounded-full text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all bg-md-primary text-md-onPrimary shadow-sm">
+              <span class="material-symbols-outlined text-[20px]">picture_as_pdf</span>
+              <span>PDFを選ぶ</span>
+            </button>
+            <button type="button" data-file-kind="image"
+                    class="kind-switch-btn ripple ripple-dark py-2.5 px-4 rounded-full text-xs sm:text-sm font-medium flex items-center justify-center gap-2 transition-all text-md-textSub hover:text-md-textMain">
+              <span class="material-symbols-outlined text-[20px]">image</span>
+              <span>画像を選ぶ (JPG/PNG等)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 2: Dynamic Dropzone -->
+        <div id="initialDropzone"
+             class="border-2 border-dashed border-md-outline hover:border-md-primary rounded-2xl p-8 sm:p-12 text-center transition-all cursor-pointer bg-md-bg/60 hover:bg-[#EEF5F1]/60">
+          <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-md-primaryContainer text-md-primary flex items-center justify-center">
+            <span id="uploadHeroIcon" class="material-symbols-outlined text-[34px]">picture_as_pdf</span>
+          </div>
+          <h2 id="uploadHeroTitle" class="text-lg sm:text-xl font-bold text-md-textMain mb-2">
+            PDFファイルをここにドラッグ＆ドロップ
+          </h2>
+          <p id="uploadHeroSub" class="text-xs sm:text-sm text-md-textSub mb-6 leading-relaxed">
+            1つでも複数でもまとめて選択できます。<br>
+            読み込んだあとに画像や別のPDFを追加することも可能です。
+          </p>
+          <button type="button" id="initialSelectBtn"
+                  class="ripple inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full bg-md-primary hover:bg-md-primaryHover text-md-onPrimary text-sm font-bold shadow-m3-1 hover:shadow-m3-2 transition-all">
+            <span class="material-symbols-outlined text-[20px]">folder_open</span>
+            <span id="initialSelectBtnText">PDFファイルを選択する</span>
+          </button>
+          <p class="text-[11px] text-md-textSub mt-4">
+            ※ドロップ時は切替スイッチと違う種類（PDFモード中に画像など）を入れても自動で判別して読み込みます
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- UNIFIED WORKSPACE (SHOWN WHEN >= 1 PAGE CARD IS LOADED)             -->
+    <!-- =================================================================== -->
+    <section id="workspaceSection" class="hidden grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT COLUMN: Unified Page Card Grid (Reorder, Select, Zoom, Rotate) -->
+      <div id="workspaceDropArea" class="lg:col-span-7 xl:col-span-8 bg-md-surface rounded-card p-4 sm:p-6 shadow-m3-1 border-2 border-transparent transition-colors">
+
+        <!-- Top Workspace Bar: Summary + PDF/Image Switcher & Add More Button -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-md-containerHigh">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-md-secondaryContainer text-md-onSecondaryContainer flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-[22px]">grid_view</span>
+            </div>
+            <div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <h2 id="workspaceSummaryTitle" class="font-bold text-sm sm:text-base text-md-textMain">全 0 ページ</h2>
+                <span id="workspaceSourcesBadge" class="px-2.5 py-0.5 rounded-full bg-md-container text-[11px] font-medium text-md-textSub">0 ファイル</span>
+              </div>
+              <p class="text-[11px] text-md-textSub mt-0.5">追加ドロップにも対応・すべてのタブで同じ並び順が反映されます</p>
+            </div>
+          </div>
+
+          <!-- Workspace Add Files Switcher (PDF / Image + Add Button) -->
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="inline-flex bg-md-container p-0.5 rounded-full border border-md-outline/80" role="group" aria-label="追加するファイル種別">
+              <button type="button" data-file-kind="pdf"
+                      class="kind-switch-btn ripple ripple-dark px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 transition-all bg-md-primary text-md-onPrimary">
+                <span class="material-symbols-outlined text-[16px]">picture_as_pdf</span>
+                <span>PDF</span>
+              </button>
+              <button type="button" data-file-kind="image"
+                      class="kind-switch-btn ripple ripple-dark px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1 transition-all text-md-textSub hover:text-md-textMain">
+                <span class="material-symbols-outlined text-[16px]">image</span>
+                <span>画像</span>
+              </button>
+            </div>
+
+            <button type="button" id="workspaceAddFileBtn"
+                    class="ripple inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-md-primary hover:bg-md-primaryHover text-md-onPrimary text-xs font-bold shadow-sm transition-colors">
+              <span class="material-symbols-outlined text-[18px]">add</span>
+              <span id="workspaceAddFileBtnText">PDFを追加</span>
+            </button>
+
+            <button type="button" id="clearAllPagesBtn"
+                    title="すべてのページをクリア"
+                    class="ripple ripple-dark inline-flex items-center gap-1 px-3 py-2 rounded-full border border-md-outline hover:bg-md-errorContainer hover:text-md-onErrorContainer hover:border-md-error/40 text-xs font-medium text-md-textSub transition-colors">
+              <span class="material-symbols-outlined text-[17px]">delete_sweep</span>
+              <span>クリア</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Toolbar Row: Selection Chips, Order Controls & Visual Hint -->
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-select-action="all" class="ripple ripple-dark px-2.5 py-1.5 rounded-lg border border-md-outline bg-md-surface hover:bg-md-container text-xs font-medium text-md-textSub transition-colors">すべて選択</button>
+            <button type="button" data-select-action="none" class="ripple ripple-dark px-2.5 py-1.5 rounded-lg border border-md-outline bg-md-surface hover:bg-md-container text-xs font-medium text-md-textSub transition-colors">選択解除</button>
+            <button type="button" data-select-action="odd" class="ripple ripple-dark px-2.5 py-1.5 rounded-lg border border-md-outline bg-md-surface hover:bg-md-container text-xs font-medium text-md-textSub transition-colors">奇数のみ</button>
+            <button type="button" data-select-action="even" class="ripple ripple-dark px-2.5 py-1.5 rounded-lg border border-md-outline bg-md-surface hover:bg-md-container text-xs font-medium text-md-textSub transition-colors">偶数のみ</button>
+
+            <span class="h-4 w-px bg-md-outline mx-1 hidden sm:inline-block"></span>
+
+            <button type="button" id="sortByNameBtn" title="ファイル名順に並び替え"
+                    class="ripple ripple-dark inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-md-outline bg-md-surface hover:bg-md-container text-xs font-medium text-md-textSub transition-colors">
+              <span class="material-symbols-outlined text-[15px]">sort_by_alpha</span>
+              <span>名前順</span>
+            </button>
+            <button type="button" id="resetOrderBtn" title="読み込んだ元の順番に戻す"
+                    class="ripple ripple-dark inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-md-outline bg-md-surface hover:bg-md-container text-xs font-medium text-md-textSub transition-colors disabled:opacity-40">
+              <span class="material-symbols-outlined text-[15px]">history</span>
+              <span>並び順をリセット</span>
+            </button>
+          </div>
+
+          <span id="selectionCountBadge" class="text-xs font-bold text-md-primary px-3 py-1 rounded-full bg-md-primaryContainer/70">
+            0 ページ選択中
+          </span>
+        </div>
+
+        <!-- Intuitive Operation Legend Bar -->
+        <div class="mb-4 px-3 py-2 rounded-xl bg-md-container/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-md-textSub">
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-md-primary">check_box</span>左上チェック：選択</span>
+            <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-md-primary">drag_indicator</span>上部ハンドル：ドラッグで並び替え</span>
+            <span class="inline-flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-md-primary">zoom_in</span>真ん中の画像クリック：拡大プレビュー</span>
+          </div>
+        </div>
+
+        <!-- Unified Page Thumbnail Cards Grid -->
+        <div id="pageCardsGrid"
+             class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3.5 max-h-[68vh] overflow-y-auto p-1.5">
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: Context Panel (Split / Merge / Rotate) + Shared Output Format -->
+      <aside class="lg:col-span-5 xl:col-span-4 bg-md-surface rounded-card p-5 sm:p-6 shadow-m3-1 lg:sticky lg:top-20 space-y-5">
+
+        <!-- ==================== PANEL 1: SPLIT (分割・抽出) ==================== -->
+        <div id="side-panel-split" class="space-y-4">
+          <div class="flex items-center gap-2 font-bold text-sm sm:text-base text-md-textMain">
+            <span class="material-symbols-outlined text-md-primary">call_split</span>
+            <span>分割・抽出の設定</span>
+          </div>
+
+          <!-- Sub-mode Segmented Control -->
+          <div class="grid grid-cols-3 rounded-full border border-md-outlineStrong overflow-hidden text-xs font-bold">
+            <button type="button" data-split-submode="range"
+                    class="split-submode-btn ripple ripple-dark py-2.5 px-2 border-r border-md-outlineStrong bg-md-primaryContainer text-md-onPrimaryContainer transition-colors">
+              抽出・範囲
+            </button>
+            <button type="button" data-split-submode="even"
+                    class="split-submode-btn ripple ripple-dark py-2.5 px-2 border-r border-md-outlineStrong text-md-textSub hover:bg-md-container transition-colors">
+              均等分割
+            </button>
+            <button type="button" data-split-submode="group"
+                    class="split-submode-btn ripple ripple-dark py-2.5 px-2 text-md-textSub hover:bg-md-container transition-colors">
+              グループ
+            </button>
+          </div>
+
+          <!-- Split Sub-panel: Range / Selection -->
+          <div id="split-subpanel-range" class="space-y-3.5">
+            <div>
+              <label for="splitRangeInput" class="block text-xs font-bold text-md-textSub mb-1.5">
+                対象ページ番号（左のチェック選択と連動）
+              </label>
+              <input type="text" id="splitRangeInput" placeholder="例: 1-3, 5（左のカードでチェックしてもOK）"
+                     class="w-full px-3.5 py-2.5 rounded-xl border border-md-outline focus:border-md-primary outline-none text-sm bg-md-surface text-md-textMain transition-colors">
+              <p class="text-[11px] text-md-textSub mt-1">
+                カンマ（,）で複数指定、ハイフン（-）で範囲指定。現在の並び順の番号で抽出します。
+              </p>
+            </div>
+
+            <div class="space-y-2">
+              <span class="block text-xs font-bold text-md-textSub">まとめ方</span>
+              <label class="flex items-start gap-2.5 p-3 rounded-xl border border-md-outline cursor-pointer transition-colors has-[:checked]:border-md-primary has-[:checked]:bg-[#F2F7F4]">
+                <input type="radio" name="splitRangeMergeType" value="merge" checked class="mt-1 accent-[#48665A]">
+                <div>
+                  <span class="block text-xs font-bold text-md-textMain">選んだページをまとめて抜き出す</span>
+                  <span class="block text-[11px] text-md-textSub mt-0.5">選択したページだけを順番通りに抽出します</span>
+                </div>
+              </label>
+              <label class="flex items-start gap-2.5 p-3 rounded-xl border border-md-outline cursor-pointer transition-colors has-[:checked]:border-md-primary has-[:checked]:bg-[#F2F7F4]">
+                <input type="radio" name="splitRangeMergeType" value="separate" class="mt-1 accent-[#48665A]">
+                <div>
+                  <span class="block text-xs font-bold text-md-textMain">指定した範囲ごとに別ファイルに分割</span>
+                  <span class="block text-[11px] text-md-textSub mt-0.5">例：「1-3, 4-6」なら2つのファイルに分けます</span>
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Split Sub-panel: Even Split -->
+          <div id="split-subpanel-even" class="hidden space-y-3.5">
+            <div>
+              <label for="splitEvenStepInput" class="block text-xs font-bold text-md-textSub mb-1.5">
+                何ページごとに分割しますか？
+              </label>
+              <div class="flex items-center gap-2">
+                <input type="number" id="splitEvenStepInput" value="1" min="1" step="1"
+                       class="w-28 px-3.5 py-2 rounded-xl border border-md-outline focus:border-md-primary outline-none text-sm font-bold bg-md-surface text-md-textMain">
+                <span class="text-xs text-md-textSub font-medium">ページごと</span>
+                <div class="flex items-center gap-1 ml-auto">
+                  <button type="button" data-even-preset="1" class="ripple ripple-dark px-2.5 py-1 rounded-lg border border-md-outline text-[11px] font-bold text-md-primary hover:bg-md-container">1pずつ</button>
+                  <button type="button" data-even-preset="2" class="ripple ripple-dark px-2.5 py-1 rounded-lg border border-md-outline text-[11px] font-medium text-md-textSub hover:bg-md-container">2p</button>
+                  <button type="button" data-even-preset="5" class="ripple ripple-dark px-2.5 py-1 rounded-lg border border-md-outline text-[11px] font-medium text-md-textSub hover:bg-md-container">5p</button>
+                </div>
+              </div>
+            </div>
+            <div id="splitEvenSummary" class="p-3 rounded-xl bg-md-container text-xs text-md-textSub font-medium">
+              全ページを1ページずつバラバラに分割します。
+            </div>
+          </div>
+
+          <!-- Split Sub-panel: Custom Named Groups -->
+          <div id="split-subpanel-group" class="hidden space-y-3">
+            <p class="text-[11px] text-md-textSub leading-relaxed">
+              章や配布先ごとに名前とページ番号を指定して一括作成できます。「選択を反映」で左のチェックを取り込めます。
+            </p>
+            <div id="splitGroupList" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
+            <button type="button" id="splitAddGroupBtn"
+                    class="ripple ripple-dark w-full py-2 px-4 rounded-full border border-md-outlineStrong text-md-primary hover:bg-md-container text-xs font-bold flex items-center justify-center gap-1 transition-colors">
+              <span class="material-symbols-outlined text-[18px]">add</span>
+              <span>グループを追加</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ==================== PANEL 2: MERGE (結合・まとめ) ==================== -->
+        <div id="side-panel-merge" class="hidden space-y-4">
+          <div class="flex items-center gap-2 font-bold text-sm sm:text-base text-md-textMain">
+            <span class="material-symbols-outlined text-md-primary">merge</span>
+            <span>結合・まとめの設定</span>
+          </div>
+
+          <p class="text-xs text-md-textSub leading-relaxed">
+            左の一覧に並んでいるすべてのページ（PDF・画像）を、**現在の並び順と回転向きのまま1つにまとめて出力**します。不要なページはカードの「×」で除外できます。
+          </p>
+
+          <!-- Summary Metrics -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="p-3 rounded-2xl bg-md-container">
+              <span class="block text-[11px] text-md-textSub font-medium">元ファイル数</span>
+              <span id="mergeFilesCountLabel" class="text-base font-bold text-md-textMain mt-0.5 block">0 件</span>
+            </div>
+            <div class="p-3 rounded-2xl bg-md-primaryContainer/60">
+              <span class="block text-[11px] text-md-onPrimaryContainer font-medium">結合後の総ページ数</span>
+              <span id="mergePagesCountLabel" class="text-base font-bold text-md-primary mt-0.5 block">0 ページ</span>
+            </div>
+          </div>
+
+          <!-- Quick Reorder Shortcuts -->
+          <div class="p-3 rounded-2xl bg-md-container/70 space-y-2">
+            <span class="block text-xs font-bold text-md-textMain">一括並び替えショートカット</span>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" id="mergeOrderOriginalBtn"
+                      class="ripple ripple-dark py-2 px-2 rounded-xl bg-md-surface border border-md-outline text-[11px] font-bold text-md-textMain hover:bg-md-primaryContainer/40 transition-colors">
+                追加順に戻す
+              </button>
+              <button type="button" id="mergeOrderNameBtn"
+                      class="ripple ripple-dark py-2 px-2 rounded-xl bg-md-surface border border-md-outline text-[11px] font-bold text-md-textMain hover:bg-md-primaryContainer/40 transition-colors">
+                ファイル名順
+              </button>
+              <button type="button" id="mergeOrderReverseBtn"
+                      class="ripple ripple-dark py-2 px-2 rounded-xl bg-md-surface border border-md-outline text-[11px] font-bold text-md-textMain hover:bg-md-primaryContainer/40 transition-colors">
+                逆順にする
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== PANEL 3: ROTATE (回転) ==================== -->
+        <div id="side-panel-rotate" class="hidden space-y-4">
+          <div class="flex items-center gap-2 font-bold text-sm sm:text-base text-md-textMain">
+            <span class="material-symbols-outlined text-md-primary">rotate_90_degrees_cw</span>
+            <span>ページの回転操作</span>
+          </div>
+
+          <!-- Rotate Selected Pages -->
+          <div class="p-3.5 rounded-2xl bg-md-container/75 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-md-textMain">チェックしたページを一括回転</span>
+              <span id="rotateSelectedBadge" class="text-[11px] font-bold text-md-primary">0 ページ選択</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="rotateSelLeftBtn"
+                      class="ripple ripple-dark py-2.5 px-3 rounded-full bg-md-surface border border-md-outline hover:bg-md-primaryContainer/50 text-xs font-bold text-md-textMain flex items-center justify-center gap-1.5 transition-colors">
+                <span class="material-symbols-outlined text-[18px]">rotate_left</span>
+                <span>選択を左90°</span>
+              </button>
+              <button type="button" id="rotateSelRightBtn"
+                      class="ripple ripple-dark py-2.5 px-3 rounded-full bg-md-surface border border-md-outline hover:bg-md-primaryContainer/50 text-xs font-bold text-md-textMain flex items-center justify-center gap-1.5 transition-colors">
+                <span class="material-symbols-outlined text-[18px]">rotate_right</span>
+                <span>選択を右90°</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Rotate All Pages -->
+          <div class="p-3.5 rounded-2xl bg-md-container/75 space-y-2.5">
+            <span class="block text-xs font-bold text-md-textMain">すべてのページを一括回転</span>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="rotateAllLeftBtn"
+                      class="ripple ripple-dark py-2.5 px-3 rounded-full bg-md-secondaryContainer hover:bg-md-containerHigh text-xs font-bold text-md-onSecondaryContainer flex items-center justify-center gap-1.5 transition-colors">
+                <span class="material-symbols-outlined text-[18px]">rotate_left</span>
+                <span>すべて左90°</span>
+              </button>
+              <button type="button" id="rotateAllRightBtn"
+                      class="ripple ripple-dark py-2.5 px-3 rounded-full bg-md-secondaryContainer hover:bg-md-containerHigh text-xs font-bold text-md-onSecondaryContainer flex items-center justify-center gap-1.5 transition-colors">
+                <span class="material-symbols-outlined text-[18px]">rotate_right</span>
+                <span>すべて右90°</span>
+              </button>
+            </div>
+            <button type="button" id="rotateResetAllBtn"
+                    class="ripple ripple-dark w-full py-2 px-3 rounded-full border border-md-outlineStrong text-xs font-bold text-md-textSub hover:bg-md-surface flex items-center justify-center gap-1.5 transition-colors">
+              <span class="material-symbols-outlined text-[17px]">restart_alt</span>
+              <span>すべての回転を元に戻す</span>
+            </button>
+          </div>
+
+          <div class="p-3 rounded-xl bg-md-primaryContainer/45 text-xs text-md-onPrimaryContainer flex items-center justify-between">
+            <span class="font-medium">回転を変更したページ</span>
+            <span id="rotateModifiedCountLabel" class="font-bold text-sm">0 ページ</span>
+          </div>
+        </div>
+
+        <!-- ==================== SHARED OUTPUT SETTINGS & SAVE ==================== -->
+        <div class="pt-4 border-t border-md-containerHigh space-y-4">
+          <div>
+            <span class="block text-xs font-bold text-md-textSub mb-1.5">保存するファイル形式</span>
+            <div class="grid grid-cols-2 bg-md-container p-1 rounded-full border border-md-outline/80">
+              <button type="button" data-out-format="pdf"
+                      class="out-format-btn ripple ripple-dark py-2 px-3 rounded-full text-xs font-bold flex items-center justify-center gap-1.5 transition-all bg-md-primary text-md-onPrimary shadow-sm">
+                <span class="material-symbols-outlined text-[17px]">picture_as_pdf</span>
+                <span>PDFで保存 (.pdf)</span>
+              </button>
+              <button type="button" data-out-format="image"
+                      class="out-format-btn ripple ripple-dark py-2 px-3 rounded-full text-xs font-medium flex items-center justify-center gap-1.5 transition-all text-md-textSub hover:text-md-textMain">
+                <span class="material-symbols-outlined text-[17px]">imagesmode</span>
+                <span>画像で保存 (PNG/JPG)</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- PDF Paper Size Option (Shown when Output Format = PDF) -->
+          <div id="pdfSizeOptionBox">
+            <label for="pdfPageSizeSelect" class="block text-xs font-bold text-md-textSub mb-1">
+              PDFの用紙サイズ設定
+            </label>
+            <select id="pdfPageSizeSelect"
+                    class="w-full px-3 py-2 rounded-xl border border-md-outline focus:border-md-primary outline-none text-xs font-medium bg-md-surface text-md-textMain">
+              <option value="original">元のサイズを維持（画像もそのままの比率でPDF化）</option>
+              <option value="a4-portrait">A4 縦サイズに統一して収める（印刷・提出向け）</option>
+              <option value="a4-landscape">A4 横サイズに統一して収める（スライド・横図表向け）</option>
+            </select>
+          </div>
+
+          <!-- Image Type Option (Shown when Output Format = Image) -->
+          <div id="imageFormatOptionBox" class="hidden">
+            <label for="imageExtSelect" class="block text-xs font-bold text-md-textSub mb-1">
+              画像の画質・形式
+            </label>
+            <select id="imageExtSelect"
+                    class="w-full px-3 py-2 rounded-xl border border-md-outline focus:border-md-primary outline-none text-xs font-medium bg-md-surface text-md-textMain">
+              <option value="png">PNG形式（文字や図表がくっきり・劣化なし）</option>
+              <option value="jpg">JPG形式（写真向け・ファイルサイズ軽量）</option>
+            </select>
+          </div>
+
+          <!-- Base Output Filename -->
+          <div>
+            <label for="outputBaseNameInput" class="block text-xs font-bold text-md-textSub mb-1">
+              保存ファイル名（ベース名）
+            </label>
+            <input type="text" id="outputBaseNameInput" placeholder="編集済みドキュメント"
+                   class="w-full px-3.5 py-2 rounded-xl border border-md-outline focus:border-md-primary outline-none text-sm bg-md-surface text-md-textMain">
+          </div>
+
+          <!-- Primary Execute Button -->
+          <button type="button" id="primaryExecuteBtn"
+                  class="ripple w-full py-3.5 px-6 rounded-full bg-md-primary hover:bg-md-primaryHover disabled:opacity-50 text-md-onPrimary font-bold text-sm shadow-m3-1 hover:shadow-m3-2 flex items-center justify-center gap-2 transition-all">
+            <span id="primaryExecuteIcon" class="material-symbols-outlined text-[20px]">content_cut</span>
+            <span id="primaryExecuteText">分割・抽出してPDFを保存</span>
+          </button>
+        </div>
+
+        <!-- Output Result Area -->
+        <div id="outputResultBox" class="hidden pt-4 border-t border-md-containerHigh space-y-3">
+          <div class="flex items-center gap-1.5 text-md-primary font-bold text-sm">
+            <span class="material-symbols-outlined icon-filled">check_circle</span>
+            <span id="outputResultTitle">出力準備が完了しました</span>
+          </div>
+          <button type="button" id="downloadAllZipBtn"
+                  class="ripple hidden w-full py-3 px-5 rounded-full bg-md-primary hover:bg-md-primaryHover text-md-onPrimary font-bold text-xs sm:text-sm items-center justify-center gap-2 shadow-sm transition-colors">
+            <span class="material-symbols-outlined text-[19px]">folder_zip</span>
+            <span>すべてZIPで一括保存 (.zip)</span>
+          </button>
+          <div id="outputResultList" class="space-y-2 max-h-52 overflow-y-auto pr-1"></div>
+        </div>
+
+      </aside>
+    </section>
+  </main>
+
+  <!-- ================= ZOOM PREVIEW MODAL (LIGHTBOX WITH ZOOM SLIDER) ================= -->
+  <div id="zoomModal"
+       role="dialog"
+       aria-modal="true"
+       aria-label="拡大プレビュー"
+       class="fixed inset-0 z-50 hidden flex-col bg-[#161917]/90 backdrop-blur-sm select-none">
+
+    <!-- Modal Top Bar -->
+    <div class="px-3 sm:px-6 py-3 bg-[#1E221F]/95 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-white">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span id="zoomPageBadge" class="px-3 py-1 rounded-full bg-md-primaryContainer text-md-onPrimaryContainer text-xs font-bold shrink-0">
+          1 / 1 ページ
+        </span>
+        <span id="zoomRotBadge" class="hidden px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-bold text-[#CFE5DA] shrink-0">
+          +90°
+        </span>
+        <p id="zoomSourceTitle" class="text-xs sm:text-sm text-white/85 truncate max-w-[200px] sm:max-w-md">
+          sample.pdf
+        </p>
+      </div>
+
+      <!-- Quick Actions Inside Zoom Modal -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button type="button" id="zoomToggleSelectBtn"
+                class="ripple px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border border-white/25 bg-white/10 hover:bg-white/20 transition-colors">
+          <span id="zoomToggleSelectIcon" class="material-symbols-outlined text-[17px]">check_box_outline_blank</span>
+          <span id="zoomToggleSelectText">このページを選択</span>
+        </button>
+
+        <button type="button" id="zoomRotateLeftBtn" title="左へ90°回転"
+                class="ripple px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 bg-white/10 hover:bg-white/20 transition-colors">
+          <span class="material-symbols-outlined text-[18px]">rotate_left</span>
+          <span class="hidden sm:inline">左90°</span>
+        </button>
+        <button type="button" id="zoomRotateRightBtn" title="右へ90°回転"
+                class="ripple px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 bg-white/10 hover:bg-white/20 transition-colors">
+          <span class="material-symbols-outlined text-[18px]">rotate_right</span>
+          <span class="hidden sm:inline">右90°</span>
+        </button>
+
+        <button type="button" id="zoomCloseBtn" title="閉じる (Esc)"
+                class="ripple ml-1 px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1 transition-colors">
+          <span class="material-symbols-outlined text-[18px]">close</span>
+          <span>閉じる</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Modal Center Viewport (Scrollable & Drag-to-Pan) -->
+    <div class="relative flex-1 flex overflow-hidden">
+      <!-- Floating Prev Button -->
+      <button type="button" id="zoomPrevBtn" title="前のページ (←)"
+              class="ripple absolute left-3 top-1/2 -translate-y-1/2 z-20 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#1E221F]/85 hover:bg-md-primary border border-white/20 text-white shadow-lg flex items-center justify-center disabled:opacity-25 disabled:pointer-events-none transition-colors">
+        <span class="material-symbols-outlined text-[24px]">chevron_left</span>
+      </button>
+
+      <!-- Scroll / Grab Pan Container -->
+      <div id="zoomViewport" class="flex-1 overflow-auto flex p-6 sm:p-10 cursor-grab active:cursor-grabbing">
+        <div id="zoomStageBox" class="m-auto relative flex items-center justify-center bg-white shadow-2xl rounded-sm shrink-0 transition-[width,height] duration-75">
+          <!-- Loading Indicator for High-Res PDF Render -->
+          <div id="zoomLoadingOverlay" class="hidden absolute inset-0 bg-white/80 z-10 flex items-center justify-center gap-2 text-md-primary text-xs font-bold">
+            <span class="material-symbols-outlined animate-spin">progress_activity</span>
+            <span>くっきり描画中...</span>
+          </div>
+          <canvas id="zoomPdfCanvas" class="hidden block pointer-events-none"></canvas>
+          <img id="zoomImgEl" alt="拡大プレビュー" class="hidden block pointer-events-none select-none">
+        </div>
+      </div>
+
+      <!-- Floating Next Button -->
+      <button type="button" id="zoomNextBtn" title="次のページ (→)"
+              class="ripple absolute right-3 top-1/2 -translate-y-1/2 z-20 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#1E221F]/85 hover:bg-md-primary border border-white/20 text-white shadow-lg flex items-center justify-center disabled:opacity-25 disabled:pointer-events-none transition-colors">
+        <span class="material-symbols-outlined text-[24px]">chevron_right</span>
+      </button>
+    </div>
+
+    <!-- Modal Bottom Control Bar: Magnification Slider (倍率調整つまみ) -->
+    <div class="px-4 py-3 bg-[#1E221F]/95 border-t border-white/10 flex flex-wrap items-center justify-center gap-3 sm:gap-4 text-white">
+      <div class="flex items-center gap-2.5 sm:gap-3 bg-white/10 px-4 py-2 rounded-full border border-white/15 w-full max-w-xl">
+        <!-- Zoom Out Button -->
+        <button type="button" id="zoomMinusBtn" title="縮小 (-15%)"
+                class="ripple w-8 h-8 rounded-full hover:bg-white/20 flex items-center justify-center shrink-0 transition-colors">
+          <span class="material-symbols-outlined text-[20px]">remove</span>
+        </button>
+
+        <!-- Magnification Knob / Range Slider -->
+        <div class="flex-1 flex items-center gap-2">
+          <span class="material-symbols-outlined text-[18px] text-[#CFE5DA] hidden sm:inline">search</span>
+          <input type="range"
+                 id="zoomRangeSlider"
+                 min="25"
+                 max="400"
+                 step="5"
+                 value="100"
+                 aria-label="拡大倍率つまみ"
+                 class="md3-slider w-full">
+        </div>
+
+        <!-- Zoom In Button -->
+        <button type="button" id="zoomPlusBtn" title="拡大 (+15%)"
+                class="ripple w-8 h-8 rounded-full hover:bg-white/20 flex items-center justify-center shrink-0 transition-colors">
+          <span class="material-symbols-outlined text-[20px]">add</span>
+        </button>
+
+        <!-- Current Zoom Readout -->
+        <span id="zoomPercentLabel" class="text-xs sm:text-sm font-bold tabular-nums min-w-[50px] text-right text-[#CFE5DA]">
+          100%
+        </span>
+
+        <span class="h-4 w-px bg-white/20"></span>
+
+        <!-- Fit / Reset 100% Button -->
+        <button type="button" id="zoomResetFitBtn" title="画面サイズに合わせる (100%)"
+                class="ripple px-3 py-1 rounded-full bg-md-primaryContainer text-md-onPrimaryContainer hover:bg-white text-xs font-bold shrink-0 flex items-center gap-1 transition-colors">
+          <span class="material-symbols-outlined text-[16px]">fit_screen</span>
+          <span>100%に戻す</span>
+        </button>
+      </div>
+      <span class="text-[11px] text-white/60 hidden lg:inline">拡大中はマウスでつかんで表示位置を動かせます</span>
+    </div>
+  </div>
+
+  <!-- Touch Drag Floating Ghost Pill -->
+  <div id="touchDragGhost" class="fixed hidden pointer-events-none z-50 px-3.5 py-2 rounded-full bg-md-primary text-white text-xs font-bold shadow-m3-2 flex items-center gap-1.5 -translate-x-1/2 -translate-y-full">
+    <span class="material-symbols-outlined text-[16px]">drag_indicator</span>
+    <span id="touchDragGhostText">移動中...</span>
+  </div>
+
+  <!-- ================= SNACKBAR NOTIFICATION (WITH OPTIONAL UNDO) ================= -->
+  <div id="snackbar"
+       role="status"
+       aria-live="polite"
+       class="fixed bottom-6 left-1/2 -translate-x-1/2 translate-y-28 opacity-0 pointer-events-none z-50 transition-all duration-250 max-w-[94vw] sm:max-w-lg">
+    <div id="snackbarInner"
+         class="pointer-events-auto px-5 py-3 rounded-xl bg-[#2E312E] text-[#F2F3F0] shadow-m3-2 flex items-center gap-3 text-xs sm:text-sm font-medium">
+      <span id="snackbarIcon" class="material-symbols-outlined text-[20px] shrink-0">check_circle</span>
+      <span id="snackbarText" class="leading-snug">通知メッセージ</span>
+      <button type="button" id="snackbarUndoBtn"
+              class="hidden ml-2 px-3 py-1 rounded-full bg-md-primaryContainer text-md-onPrimaryContainer text-xs font-bold shrink-0 hover:bg-white transition-colors">
+        元に戻す
+      </button>
+    </div>
+  </div>
+
+  <!-- ================= APPLICATION JAVASCRIPT ================= -->
+  <script>
+    // Configure PDF.js Worker via Blob importScripts wrapper (Prevents CORS errors on local file:// and GAS)
+    (function setupPdfJsWorker() {
+      const WORKER_CDN = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      try {
+        const blob = new Blob(['importScripts("' + WORKER_CDN + '");'], { type: 'application/javascript' });
+        pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(blob);
+      } catch (e) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = WORKER_CDN;
+      }
+    })();
+
+    (() => {
+      const PDF_ACCEPT = 'application/pdf,.pdf';
+      const IMAGE_ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/bmp,.jpg,.jpeg,.png,.webp,.gif,.bmp';
+
+      // =========================================================================
+      // CENTRAL UNIFIED STATE
+      // =========================================================================
+      const state = {
+        activeTab: 'split',       // 'split' | 'merge' | 'rotate'
+        inputFileKind: 'pdf',     // 'pdf' | 'image'
+        outputFormat: 'pdf',      // 'pdf' | 'image'
+        splitSubMode: 'range',    // 'range' | 'even' | 'group'
+
+        sources: new Map(),       // sourceId -> { id, kind, fileName, baseName, fileSize, mimeType, pdfBytes, pdfProxy, objectUrl, naturalWidth, naturalHeight, addedOrder }
+        pages: [],                // [{ uid, sourceId, kind, sourceName, originalPageNum, sourceTotalPages, initialSequence, rotation, selected, thumbDataUrl }]
+
+        nextSourceNum: 1,
+        nextPageNum: 1,
+        nextInitialSeq: 1,
+        outputBaseNameEdited: false,
+
+        generatedFiles: [],       // [{ name, bytes, mimeType, label }]
+        undoSnapshot: null,       // Snapshot of state.pages for instant Undo on delete/clear
+
+        // Drag & Drop Reorder State
+        drag: {
+          draggedUid: null,
+          targetUid: null,
+          dropPosition: null      // 'before' | 'after'
+        },
+
+        // Zoom Lightbox Modal State
+        zoom: {
+          isOpen: false,
+          pageIndex: 0,           // Current index in state.pages
+          percent: 100,           // 25 to 400
+          rawWidth: 600,          // Unrotated intrinsic width of current preview media
+          rawHeight: 848,         // Unrotated intrinsic height of current preview media
+          baseFitW: 500,          // 100% baseline width inside viewport
+          baseFitH: 707,          // 100% baseline height inside viewport
+          renderToken: 0,
+          activePdfRenderTask: null,
+          isPanning: false,
+          panStartX: 0,
+          panStartY: 0,
+          panScrollLeft: 0,
+          panScrollTop: 0
+        }
+      };
+
+      // =========================================================================
+      // UI HELPERS: RIPPLE, SNACKBAR WITH UNDO, FORMATTING
+      // =========================================================================
+      document.addEventListener('pointerdown', (e) => {
+        const target = e.target.closest('.ripple');
+        if (!target || target.disabled) return;
+        const rect = target.getBoundingClientRect();
+        const size = Math.max(rect.width, rect.height);
+        const span = document.createElement('span');
+        span.className = 'ripple-span';
+        span.style.width = span.style.height = `${size}px`;
+        span.style.left = `${e.clientX - rect.left - size / 2}px`;
+        span.style.top = `${e.clientY - rect.top - size / 2}px`;
+        target.appendChild(span);
+        span.addEventListener('animationend', () => span.remove());
+      });
+
+      let snackbarTimer = null;
+      const snackbarUndoBtn = document.getElementById('snackbarUndoBtn');
+
+      function showSnackbar(message, { isError = false, onUndo = null } = {}) {
+        const bar = document.getElementById('snackbar');
+        const inner = document.getElementById('snackbarInner');
+        const icon = document.getElementById('snackbarIcon');
+        const text = document.getElementById('snackbarText');
+
+        if (isError) {
+          inner.className = 'pointer-events-auto px-5 py-3 rounded-xl bg-md-errorContainer text-md-onErrorContainer border border-[#F2B8B5] shadow-m3-2 flex items-center gap-3 text-xs sm:text-sm font-medium';
+          icon.textContent = 'error';
+        } else {
+          inner.className = 'pointer-events-auto px-5 py-3 rounded-xl bg-[#2E312E] text-[#F2F3F0] shadow-m3-2 flex items-center gap-3 text-xs sm:text-sm font-medium';
+          icon.textContent = 'check_circle';
+        }
+
+        text.textContent = message;
+
+        if (typeof onUndo === 'function') {
+          snackbarUndoBtn.classList.remove('hidden');
+          snackbarUndoBtn.onclick = () => {
+            onUndo();
+            bar.classList.add('translate-y-28', 'opacity-0');
+            bar.classList.remove('translate-y-0', 'opacity-100');
+          };
+        } else {
+          snackbarUndoBtn.classList.add('hidden');
+          snackbarUndoBtn.onclick = null;
+        }
+
+        bar.classList.remove('translate-y-28', 'opacity-0');
+        bar.classList.add('translate-y-0', 'opacity-100');
+
+        clearTimeout(snackbarTimer);
+        snackbarTimer = setTimeout(() => {
+          bar.classList.add('translate-y-28', 'opacity-0');
+          bar.classList.remove('translate-y-0', 'opacity-100');
+        }, onUndo ? 6000 : 4200);
+      }
+
+      function sanitizeBaseName(str) {
+        return String(str || '').replace(/[\\/:*?"<>|]/g, '_').trim() || '編集済みファイル';
+      }
+
+      function stripExtension(filename) {
+        return filename.replace(/\.(pdf|jpe?g|png|webp|gif|bmp)$/i, '');
+      }
+
+      function normalizeRangeStr(str) {
+        return String(str || '')
+          .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+          .replace(/[、，]/g, ',')
+          .replace(/[ー－−―〜～—–]/g, '-')
+          .replace(/\s+/g, '');
+      }
+
+      function indicesToRangeString(oneBasedArray) {
+        const sorted = Array.from(new Set(oneBasedArray)).sort((a, b) => a - b);
+        if (!sorted.length) return '';
+        const parts = [];
+        let start = sorted[0];
+        let prev = sorted[0];
+        for (let i = 1; i < sorted.length; i++) {
+          if (sorted[i] === prev + 1) {
+            prev = sorted[i];
+          } else {
+            parts.push(start === prev ? `${start}` : `${start}-${prev}`);
+            start = prev = sorted[i];
+          }
+        }
+        parts.push(start === prev ? `${start}` : `${start}-${prev}`);
+        return parts.join(', ');
+      }
+
+      function parsePageRanges(inputStr, maxPage, strict = true) {
+        const cleaned = normalizeRangeStr(inputStr);
+        if (!cleaned) {
+          if (strict) throw new Error('ページ番号を入力するか、左の一覧でチェックを入れてください。');
+          return [];
+        }
+        const tokens = cleaned.split(',').filter(Boolean);
+        if (!tokens.length) {
+          if (strict) throw new Error('有効なページ番号を指定してください。');
+          return [];
+        }
+
+        const segments = [];
+        for (const token of tokens) {
+          if (/^\d+$/.test(token)) {
+            const p = parseInt(token, 10);
+            if (p < 1 || p > maxPage) {
+              if (strict) throw new Error(`ページ番号「${p}」は範囲外です（1〜${maxPage}の間で指定してください）。`);
+              continue;
+            }
+            segments.push({ label: `p${p}`, pages: [p] });
+          } else if (/^\d+-\d+$/.test(token)) {
+            const [sStr, eStr] = token.split('-');
+            const start = parseInt(sStr, 10);
+            const end = parseInt(eStr, 10);
+            if (start < 1 || end < 1 || start > maxPage || end > maxPage) {
+              if (strict) throw new Error(`範囲「${token}」がページ数（1〜${maxPage}）を超えています。`);
+              continue;
+            }
+            if (start > end) {
+              if (strict) throw new Error(`範囲「${token}」の開始番号が終了番号より大きくなっています。`);
+              continue;
+            }
+            const pages = [];
+            for (let p = start; p <= end; p++) pages.push(p);
+            segments.push({ label: start === end ? `p${start}` : `p${start}-${end}`, pages });
+          } else if (strict) {
+            throw new Error(`「${token}」の形式が正しくありません（例: 1-3, 5）。`);
+          }
+        }
+        return segments;
+      }
+
+      function formatRotBadge(deg) {
+        const norm = ((deg % 360) + 360) % 360;
+        if (norm === 90) return '+90°';
+        if (norm === 180) return '180°';
+        if (norm === 270) return '-90°';
+        return '';
+      }
+
+      function triggerDownload(bytes, filename, mimeType = 'application/pdf') {
+        const blob = new Blob([bytes], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 15000);
+      }
+
+      // =========================================================================
+      // REQUIREMENT 1: PDF / IMAGE INPUT KIND SWITCHER & FLEXIBLE FILE INGESTION
+      // =========================================================================
+      const unifiedFileInput = document.getElementById('unifiedFileInput');
+
+      function setInputFileKind(kind) {
+        state.inputFileKind = kind === 'image' ? 'image' : 'pdf';
+        unifiedFileInput.accept = state.inputFileKind === 'pdf' ? PDF_ACCEPT : IMAGE_ACCEPT;
+
+        // Update all PDF/Image segmented buttons (both Empty screen & Workspace toolbar)
+        document.querySelectorAll('.kind-switch-btn').forEach((btn) => {
+          const active = btn.dataset.fileKind === state.inputFileKind;
+          if (active) {
+            btn.classList.add('bg-md-primary', 'text-md-onPrimary', 'font-bold', 'shadow-sm');
+            btn.classList.remove('text-md-textSub', 'font-medium');
+          } else {
+            btn.classList.remove('bg-md-primary', 'text-md-onPrimary', 'font-bold', 'shadow-sm');
+            btn.classList.add('text-md-textSub', 'font-medium');
+          }
+        });
+
+        // Update Empty Hero Copy & Workspace Add Button Text
+        if (state.inputFileKind === 'pdf') {
+          document.getElementById('uploadHeroIcon').textContent = 'picture_as_pdf';
+          document.getElementById('uploadHeroTitle').textContent = 'PDFファイルをここにドラッグ＆ドロップ';
+          document.getElementById('uploadHeroSub').innerHTML = '1つでも複数でもまとめて選択できます。<br>読み込んだあとに画像や別のPDFを追加することも可能です。';
+          document.getElementById('initialSelectBtnText').textContent = 'PDFファイルを選択する';
+          document.getElementById('workspaceAddFileBtnText').textContent = 'PDFを追加';
+        } else {
+          document.getElementById('uploadHeroIcon').textContent = 'imagesmode';
+          document.getElementById('uploadHeroTitle').textContent = '画像ファイルをここにドラッグ＆ドロップ';
+          document.getElementById('uploadHeroSub').innerHTML = 'JPG / PNG / WebP / GIF / BMP を複数まとめて選択できます。<br>そのまま1つのPDFに変換したり、並び替え・回転して保存できます。';
+          document.getElementById('initialSelectBtnText').textContent = '画像ファイルを選択する';
+          document.getElementById('workspaceAddFileBtnText').textContent = '画像を追加';
+        }
+      }
+
+      document.querySelectorAll('.kind-switch-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setInputFileKind(btn.dataset.fileKind));
+      });
+
+      function detectFileCategory(file) {
+        const name = (file.name || '').toLowerCase();
+        const type = (file.type || '').toLowerCase();
+        if (type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
+        if (type.startsWith('image/') || /\.(jpe?g|png|webp|gif|bmp)$/i.test(name)) return 'image';
+        return null;
+      }
+
+      function loadImageElement(url) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('画像のデコードに失敗しました。'));
+          img.src = url;
+        });
+      }
+
+      async function ingestFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+
+        let addedPagesCount = 0;
+        let detectedPdfs = 0;
+        let detectedImages = 0;
+        const newlyAddedPdfItems = [];
+
+        for (const file of files) {
+          const category = detectFileCategory(file);
+          if (!category) {
+            showSnackbar(`「${file.name}」は未対応の形式です（PDFまたはJPG/PNG/WebP画像を選んでください）。`, { isError: true });
+            continue;
+          }
+
+          if (category === 'pdf') {
+            try {
+              const buf = await file.arrayBuffer();
+              const bytes = new Uint8Array(buf);
+
+              // Validate via pdf-lib (.slice() prevents ArrayBuffer detachment)
+              try {
+                await PDFLib.PDFDocument.load(bytes.slice());
+              } catch (err) {
+                const msg = String(err && err.message ? err.message : '').toLowerCase();
+                if (msg.includes('encrypted') || msg.includes('password')) {
+                  showSnackbar(`「${file.name}」はパスワード保護されているため読み込めません。`, { isError: true });
+                } else {
+                  showSnackbar(`「${file.name}」は破損しているか非対応のPDFです。`, { isError: true });
+                }
+                continue;
+              }
+
+              const pdfProxy = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+              if (!pdfProxy.numPages) continue;
+
+              const sourceId = `src_${state.nextSourceNum++}`;
+              const baseName = sanitizeBaseName(stripExtension(file.name));
+              state.sources.set(sourceId, {
+                id: sourceId,
+                kind: 'pdf',
+                fileName: file.name,
+                baseName,
+                fileSize: file.size,
+                pdfBytes: bytes,
+                pdfProxy,
+                addedOrder: state.sources.size + 1
+              });
+
+              for (let p = 1; p <= pdfProxy.numPages; p++) {
+                const pageItem = {
+                  uid: `page_${state.nextPageNum++}`,
+                  sourceId,
+                  kind: 'pdf',
+                  sourceName: file.name,
+                  originalPageNum: p,
+                  sourceTotalPages: pdfProxy.numPages,
+                  initialSequence: state.nextInitialSeq++,
+                  rotation: 0,
+                  selected: false,
+                  thumbDataUrl: null
+                };
+                state.pages.push(pageItem);
+                newlyAddedPdfItems.push({ pageItem, pdfProxy });
+                addedPagesCount++;
+              }
+              detectedPdfs++;
+            } catch (err) {
+              showSnackbar(`「${file.name}」の読み込み中にエラーが発生しました。`, { isError: true });
+            }
+          } else if (category === 'image') {
+            try {
+              const objectUrl = URL.createObjectURL(file);
+              const img = await loadImageElement(objectUrl);
+
+              // Generate fast lightweight thumbnail dataURL (~300px)
+              const scale = Math.min(1, 300 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+              const tw = Math.max(1, Math.round(img.naturalWidth * scale));
+              const th = Math.max(1, Math.round(img.naturalHeight * scale));
+              const c = document.createElement('canvas');
+              c.width = tw;
+              c.height = th;
+              const ctx = c.getContext('2d');
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, tw, th);
+              ctx.drawImage(img, 0, 0, tw, th);
+              const thumbDataUrl = c.toDataURL('image/jpeg', 0.85);
+
+              const sourceId = `src_${state.nextSourceNum++}`;
+              const baseName = sanitizeBaseName(stripExtension(file.name));
+              state.sources.set(sourceId, {
+                id: sourceId,
+                kind: 'image',
+                fileName: file.name,
+                baseName,
+                fileSize: file.size,
+                mimeType: file.type || 'image/png',
+                objectUrl,
+                naturalWidth: img.naturalWidth,
+                naturalHeight: img.naturalHeight,
+                addedOrder: state.sources.size + 1
+              });
+
+              state.pages.push({
+                uid: `page_${state.nextPageNum++}`,
+                sourceId,
+                kind: 'image',
+                sourceName: file.name,
+                originalPageNum: 1,
+                sourceTotalPages: 1,
+                initialSequence: state.nextInitialSeq++,
+                rotation: 0,
+                selected: false,
+                thumbDataUrl
+              });
+              addedPagesCount++;
+              detectedImages++;
+            } catch (err) {
+              showSnackbar(`画像「${file.name}」を読み込めませんでした。`, { isError: true });
+            }
+          }
+        }
+
+        if (addedPagesCount === 0) return;
+
+        // Auto-switch UI switcher if user dropped files of opposite type
+        if (detectedImages > 0 && detectedPdfs === 0 && state.inputFileKind !== 'image') {
+          setInputFileKind('image');
+        } else if (detectedPdfs > 0 && detectedImages === 0 && state.inputFileKind !== 'pdf') {
+          setInputFileKind('pdf');
+        }
+
+        // Default base output name from first source
+        if (!state.outputBaseNameEdited && state.pages.length > 0) {
+          const firstSource = state.sources.get(state.pages[0].sourceId);
+          if (firstSource) {
+            document.getElementById('outputBaseNameInput').value = firstSource.baseName;
+          }
+        }
+
+        // Re-initialize default split groups if none exist yet
+        if (document.getElementById('splitGroupList').children.length === 0) {
+          initDefaultSplitGroups();
+        }
+        document.getElementById('outputResultBox').classList.add('hidden');
+
+        refreshAllViews();
+        showSnackbar(`${addedPagesCount} ページを読み込みました（ドラッグで並び替え・画像クリックで拡大できます）。`);
+
+        // Progressively render PDF thumbnails in background
+        for (const { pageItem, pdfProxy } of newlyAddedPdfItems) {
+          // Skip if card was already cleared
+          if (!state.pages.some((p) => p.uid === pageItem.uid)) continue;
+          try {
+            const page = await pdfProxy.getPage(pageItem.originalPageNum);
+            const unscaled = page.getViewport({ scale: 1 });
+            const scale = Math.min(260 / unscaled.width, 340 / unscaled.height);
+            const viewport = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+            pageItem.thumbDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+            const imgEl = document.querySelector(`[data-card-uid="${pageItem.uid}"] .card-thumb-img`);
+            const phEl = document.querySelector(`[data-card-uid="${pageItem.uid}"] .card-thumb-placeholder`);
+            if (imgEl) {
+              imgEl.src = pageItem.thumbDataUrl;
+              imgEl.classList.remove('hidden');
+            }
+            if (phEl) phEl.classList.add('hidden');
+          } catch (_) {}
+        }
+      }
+
+      // Wire File Input & Dropzones
+      unifiedFileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length) {
+          ingestFiles(e.target.files);
+        }
+        unifiedFileInput.value = '';
+      });
+
+      document.getElementById('initialSelectBtn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        unifiedFileInput.click();
+      });
+      document.getElementById('initialDropzone').addEventListener('click', () => unifiedFileInput.click());
+      document.getElementById('workspaceAddFileBtn').addEventListener('click', () => unifiedFileInput.click());
+
+      ['initialDropzone', 'workspaceDropArea'].forEach((id) => {
+        const zone = document.getElementById(id);
+        zone.addEventListener('dragover', (e) => {
+          if (state.drag.draggedUid !== null) return;
+          e.preventDefault();
+          zone.classList.add('dropzone-active');
+        });
+        zone.addEventListener('dragleave', (e) => {
+          if (!zone.contains(e.relatedTarget)) zone.classList.remove('dropzone-active');
+        });
+        zone.addEventListener('drop', (e) => {
+          zone.classList.remove('dropzone-active');
+          if (state.drag.draggedUid !== null) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+            ingestFiles(e.dataTransfer.files);
+          }
+        });
+      });
+
+      window.addEventListener('dragover', (e) => e.preventDefault());
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (state.drag.draggedUid !== null) return;
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          ingestFiles(e.dataTransfer.files);
+        }
+      });
+
+      // =========================================================================
+      // UNIFIED PAGE CARDS GRID RENDERING, SELECTION & DRAG REORDERING
+      // =========================================================================
+      const pageCardsGrid = document.getElementById('pageCardsGrid');
+      const splitRangeInput = document.getElementById('splitRangeInput');
+
+      function isOrderModified() {
+        for (let i = 0; i < state.pages.length; i++) {
+          if (i > 0 && state.pages[i].initialSequence < state.pages[i - 1].initialSequence) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function getActiveSourceCount() {
+        const set = new Set(state.pages.map((p) => p.sourceId));
+        return set.size;
+      }
+
+      function refreshAllViews({ syncRangeText = true } = {}) {
+        const hasPages = state.pages.length > 0;
+
+        // Toggle Empty Upload vs Active Workspace
+        document.getElementById('emptyUploadSection').classList.toggle('hidden', hasPages);
+        const ws = document.getElementById('workspaceSection');
+        ws.classList.toggle('hidden', !hasPages);
+        ws.classList.toggle('grid', hasPages);
+
+        // Step Badges Highlight
+        const step1 = document.getElementById('stepBadge1');
+        const step2 = document.getElementById('stepBadge2');
+        const step3 = document.getElementById('stepBadge3');
+        if (hasPages) {
+          step1.className = 'inline-flex items-center gap-1.5 font-medium text-md-textSub bg-md-container px-3 py-1 rounded-full';
+          step2.className = 'inline-flex items-center gap-1.5 font-medium text-md-textSub bg-md-container px-3 py-1 rounded-full';
+          step3.className = 'inline-flex items-center gap-1.5 font-bold text-md-onPrimaryContainer bg-md-primaryContainer px-3 py-1 rounded-full';
+        } else {
+          step1.className = 'inline-flex items-center gap-1.5 font-bold text-md-onPrimaryContainer bg-md-primaryContainer px-3 py-1 rounded-full';
+          step2.className = 'inline-flex items-center gap-1.5 font-bold text-md-onPrimaryContainer bg-md-primaryContainer px-3 py-1 rounded-full';
+          step3.className = 'inline-flex items-center gap-1.5 font-medium text-md-textSub bg-md-container px-3 py-1 rounded-full';
+        }
+
+        if (!hasPages) return;
+
+        // Summary Counts
+        const total = state.pages.length;
+        const srcCount = getActiveSourceCount();
+        document.getElementById('workspaceSummaryTitle').textContent = `全 ${total} ページ`;
+        document.getElementById('workspaceSourcesBadge').textContent = `${srcCount} ファイル読み込み中`;
+        document.getElementById('mergeFilesCountLabel').textContent = `${srcCount} 件`;
+        document.getElementById('mergePagesCountLabel').textContent = `${total} ページ`;
+        document.getElementById('resetOrderBtn').disabled = !isOrderModified();
+
+        const evenInput = document.getElementById('splitEvenStepInput');
+        evenInput.max = String(total);
+        updateEvenSplitSummary();
+
+        renderPageCardsGrid();
+        updateSelectionAndRotationIndicators(syncRangeText);
+        updatePrimaryActionUI();
+      }
+
+      function renderPageCardsGrid() {
+        pageCardsGrid.innerHTML = '';
+        const frag = document.createDocumentFragment();
+        const total = state.pages.length;
+
+        state.pages.forEach((item, idx) => {
+          const pageNo = idx + 1;
+          const card = document.createElement('div');
+          card.dataset.cardUid = item.uid;
+          card.draggable = true;
+
+          const rotLabel = formatRotBadge(item.rotation);
+          const isSideways = item.rotation === 90 || item.rotation === 270;
+          const rotTransform = isSideways
+            ? `rotate(${item.rotation}deg) scale(0.72)`
+            : `rotate(${item.rotation}deg) scale(1)`;
+
+          const kindBadgeClass = item.kind === 'pdf'
+            ? 'bg-[#E3EFE9] text-[#1A4233]'
+            : 'bg-[#E6EAEF] text-[#22364A]';
+          const kindText = item.kind === 'pdf' ? 'PDF' : '画像';
+          const originCaption = item.kind === 'pdf' && item.sourceTotalPages > 1
+            ? `${item.sourceName} (元P.${item.originalPageNum})`
+            : item.sourceName;
+
+          card.className = `page-card rounded-2xl p-2.5 border-2 flex flex-col select-none ${
+            item.selected
+              ? 'border-md-primary bg-md-primaryContainer/75'
+              : 'border-transparent bg-md-container/85 hover:border-md-outlineStrong/60'
+          }`;
+
+          card.innerHTML = `
+            <!-- 1. TOP BAR: Distinct Checkbox Area + Drag Handle + Remove Button -->
+            <div class="flex items-center justify-between gap-1 mb-2">
+              <button type="button"
+                      class="card-select-btn ripple ripple-dark px-2 py-1 rounded-lg flex items-center gap-1.5 text-xs font-bold transition-colors ${
+                        item.selected
+                          ? 'bg-md-primary text-md-onPrimary shadow-sm'
+                          : 'bg-md-surface hover:bg-md-primaryContainer/60 text-md-textMain border border-md-outline/80'
+                      }"
+                      title="クリックでこのページを選択／解除">
+                <span class="material-symbols-outlined text-[16px]">${item.selected ? 'check_box' : 'check_box_outline_blank'}</span>
+                <span>${pageNo}</span>
+              </button>
+
+              <div class="drag-handle flex-1 py-1 px-1.5 rounded-lg hover:bg-black/5 text-md-textSub flex items-center justify-center gap-0.5 cursor-grab active:cursor-grabbing"
+                   title="ここをつかんでドラッグすると順番を並び替えられます">
+                <span class="material-symbols-outlined text-[18px]">drag_indicator</span>
+                <span class="text-[10px] font-medium hidden sm:inline">移動</span>
+              </div>
+
+              <button type="button"
+                      class="card-remove-btn w-7 h-7 rounded-full hover:bg-md-errorContainer text-md-textSub hover:text-md-error flex items-center justify-center shrink-0 transition-colors"
+                      title="このページを一覧から除外">
+                <span class="material-symbols-outlined text-[16px]">close</span>
+              </button>
+            </div>
+
+            <!-- 2. CENTER PREVIEW AREA: Dedicated Click-to-Zoom Region -->
+            <div class="card-preview-area group relative w-full aspect-[1/1.414] bg-white rounded-xl shadow-sm overflow-hidden flex items-center justify-center p-2 cursor-zoom-in mb-2"
+                 title="クリックで拡大プレビューを開く">
+              <span class="card-thumb-placeholder text-xs text-md-outlineStrong font-medium ${item.thumbDataUrl ? 'hidden' : ''}">
+                読込中...
+              </span>
+              <img src="${item.thumbDataUrl || ''}"
+                   alt="ページ ${pageNo}"
+                   style="transform: ${rotTransform};"
+                   class="card-thumb-img thumb-rotatable ${item.thumbDataUrl ? '' : 'hidden'} max-w-full max-h-full object-contain pointer-events-none">
+
+              <!-- Kind Pill Badge -->
+              <span class="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md text-[10px] font-bold ${kindBadgeClass} pointer-events-none">
+                ${kindText}
+              </span>
+
+              <!-- Rotation Angle Pill Badge -->
+              <span class="card-rot-badge ${rotLabel ? '' : 'hidden'} absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-full bg-md-primary text-white text-[10px] font-bold shadow-sm pointer-events-none">
+                ${rotLabel}
+              </span>
+
+              <!-- Hover Magnifier Overlay -->
+              <div class="absolute inset-0 bg-[#1B1C1A]/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center pointer-events-none">
+                <span class="px-2.5 py-1 rounded-full bg-white/95 text-md-textMain text-[11px] font-bold shadow-md flex items-center gap-1">
+                  <span class="material-symbols-outlined text-[15px] text-md-primary">zoom_in</span>
+                  <span>クリックで拡大</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- 3. BOTTOM BAR: Origin File Caption + Quick Move & Rotate Controls -->
+            <p class="text-[11px] text-md-textSub truncate px-0.5 mb-1.5" title="${originCaption}">
+              ${originCaption}
+            </p>
+
+            <div class="flex items-center justify-between gap-1">
+              <div class="flex items-center gap-0.5">
+                <button type="button" class="move-prev-btn w-7 h-7 rounded-full bg-md-surface hover:bg-md-primaryContainer border border-md-outline/70 disabled:opacity-30 text-md-textSub flex items-center justify-center transition-colors"
+                        title="1つ前へ移動" ${idx === 0 ? 'disabled' : ''}>
+                  <span class="material-symbols-outlined text-[16px]">chevron_left</span>
+                </button>
+                <button type="button" class="move-next-btn w-7 h-7 rounded-full bg-md-surface hover:bg-md-primaryContainer border border-md-outline/70 disabled:opacity-30 text-md-textSub flex items-center justify-center transition-colors"
+                        title="1つ後ろへ移動" ${idx === total - 1 ? 'disabled' : ''}>
+                  <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+                </button>
+              </div>
+
+              <div class="flex items-center gap-1">
+                <button type="button" class="rot-left-btn w-7 h-7 rounded-full bg-md-surface hover:bg-md-primaryContainer border border-md-outline/70 text-md-textMain flex items-center justify-center transition-colors"
+                        title="左へ90°回転">
+                  <span class="material-symbols-outlined text-[15px]">rotate_left</span>
+                </button>
+                <button type="button" class="rot-right-btn w-7 h-7 rounded-full bg-md-surface hover:bg-md-primaryContainer border border-md-outline/70 text-md-textMain flex items-center justify-center transition-colors"
+                        title="右へ90°回転">
+                  <span class="material-symbols-outlined text-[15px]">rotate_right</span>
+                </button>
+              </div>
+            </div>
+          `;
+
+          // 1. Checkbox Selection Toggle (Isolated from Zoom Preview)
+          card.querySelector('.card-select-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            item.selected = !item.selected;
+            refreshAllViews({ syncRangeText: true });
+          });
+
+          // 2. Remove Page with Instant Snackbar Undo
+          card.querySelector('.card-remove-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            const backup = [...state.pages];
+            state.pages.splice(idx, 1);
+            refreshAllViews({ syncRangeText: true });
+            showSnackbar(`ページ ${pageNo} を一覧から除外しました。`, {
+              onUndo: () => {
+                state.pages = backup;
+                refreshAllViews({ syncRangeText: true });
+              }
+            });
+          });
+
+          // 3. Center Thumbnail Click -> Open Zoom Lightbox Modal
+          card.querySelector('.card-preview-area').addEventListener('click', (e) => {
+            e.stopPropagation();
+            openZoomModal(idx);
+          });
+
+          // 4. Move Prev / Next Buttons
+          card.querySelector('.move-prev-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (idx > 0) {
+              const [moved] = state.pages.splice(idx, 1);
+              state.pages.splice(idx - 1, 0, moved);
+              refreshAllViews({ syncRangeText: true });
+            }
+          });
+          card.querySelector('.move-next-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (idx < state.pages.length - 1) {
+              const [moved] = state.pages.splice(idx, 1);
+              state.pages.splice(idx + 1, 0, moved);
+              refreshAllViews({ syncRangeText: true });
+            }
+          });
+
+          // 5. Individual Left / Right 90° Rotation Buttons
+          card.querySelector('.rot-left-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            item.rotation = (((item.rotation || 0) - 90) % 360 + 360) % 360;
+            refreshAllViews({ syncRangeText: false });
+          });
+          card.querySelector('.rot-right-btn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            item.rotation = (((item.rotation || 0) + 90) % 360 + 360) % 360;
+            refreshAllViews({ syncRangeText: false });
+          });
+
+          // 6. Desktop HTML5 Drag & Drop Reordering
+          card.addEventListener('dragstart', (e) => {
+            if (e.target.closest('button')) {
+              e.preventDefault();
+              return;
+            }
+            state.drag.draggedUid = item.uid;
+            card.classList.add('is-dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            try {
+              e.dataTransfer.setData('text/plain', item.uid);
+            } catch (_) {}
+          });
+
+          card.addEventListener('dragend', () => {
+            clearDragVisuals();
+          });
+
+          card.addEventListener('dragover', (e) => {
+            if (!state.drag.draggedUid || state.drag.draggedUid === item.uid) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const rect = card.getBoundingClientRect();
+            const isBefore = (e.clientX - rect.left) < rect.width / 2;
+            setCardDropIndicator(card, item.uid, isBefore ? 'before' : 'after');
+          });
+
+          card.addEventListener('dragleave', (e) => {
+            if (!card.contains(e.relatedTarget)) {
+              card.classList.remove('drop-before', 'drop-after');
+            }
+          });
+
+          card.addEventListener('drop', (e) => {
+            if (!state.drag.draggedUid) return;
+            e.preventDefault();
+            e.stopPropagation();
+            commitCardReorder(state.drag.draggedUid, item.uid, state.drag.dropPosition || 'before');
+            clearDragVisuals();
+          });
+
+          // 7. Touch Drag Reordering on .drag-handle (Mobile & Tablet Support)
+          const handleEl = card.querySelector('.drag-handle');
+          setupTouchReorder(handleEl, card, item, pageNo);
+
+          frag.appendChild(card);
+        });
+
+        pageCardsGrid.appendChild(frag);
+      }
+
+      function setCardDropIndicator(cardEl, targetUid, position) {
+        pageCardsGrid.querySelectorAll('.page-card').forEach((c) => {
+          c.classList.remove('drop-before', 'drop-after');
+        });
+        state.drag.targetUid = targetUid;
+        state.drag.dropPosition = position;
+        cardEl.classList.add(position === 'before' ? 'drop-before' : 'drop-after');
+      }
+
+      function clearDragVisuals() {
+        state.drag.draggedUid = null;
+        state.drag.targetUid = null;
+        state.drag.dropPosition = null;
+        pageCardsGrid.querySelectorAll('.page-card').forEach((c) => {
+          c.classList.remove('is-dragging', 'drop-before', 'drop-after');
+        });
+        document.getElementById('touchDragGhost').classList.add('hidden');
+      }
+
+      function commitCardReorder(fromUid, toUid, position) {
+        if (!fromUid || !toUid || fromUid === toUid) return;
+        const fromIdx = state.pages.findIndex((p) => p.uid === fromUid);
+        if (fromIdx < 0) return;
+        const [moved] = state.pages.splice(fromIdx, 1);
+        let toIdx = state.pages.findIndex((p) => p.uid === toUid);
+        if (toIdx < 0) {
+          state.pages.push(moved);
+        } else {
+          if (position === 'after') toIdx += 1;
+          state.pages.splice(toIdx, 0, moved);
+        }
+        refreshAllViews({ syncRangeText: true });
+      }
+
+      function setupTouchReorder(handleEl, cardEl, item, pageNo) {
+        const ghost = document.getElementById('touchDragGhost');
+        const ghostText = document.getElementById('touchDragGhostText');
+
+        handleEl.addEventListener('touchstart', (e) => {
+          if (e.touches.length !== 1) return;
+          const touch = e.touches[0];
+          state.drag.draggedUid = item.uid;
+          cardEl.classList.add('is-dragging');
+          ghostText.textContent = `ページ ${pageNo} を移動中`;
+          ghost.style.left = `${touch.clientX}px`;
+          ghost.style.top = `${touch.clientY - 10}px`;
+          ghost.classList.remove('hidden');
+        }, { passive: true });
+
+        handleEl.addEventListener('touchmove', (e) => {
+          if (state.drag.draggedUid !== item.uid) return;
+          e.preventDefault();
+          const touch = e.touches[0];
+          ghost.style.left = `${touch.clientX}px`;
+          ghost.style.top = `${touch.clientY - 10}px`;
+
+          const elemUnder = document.elementFromPoint(touch.clientX, touch.clientY);
+          const targetCard = elemUnder && elemUnder.closest('.page-card');
+          if (targetCard && targetCard.dataset.cardUid && targetCard.dataset.cardUid !== item.uid) {
+            const rect = targetCard.getBoundingClientRect();
+            const isBefore = (touch.clientX - rect.left) < rect.width / 2;
+            setCardDropIndicator(targetCard, targetCard.dataset.cardUid, isBefore ? 'before' : 'after');
+          }
+        }, { passive: false });
+
+        const endTouch = () => {
+          if (state.drag.draggedUid === item.uid && state.drag.targetUid) {
+            commitCardReorder(item.uid, state.drag.targetUid, state.drag.dropPosition || 'before');
+          }
+          clearDragVisuals();
+        };
+        handleEl.addEventListener('touchend', endTouch);
+        handleEl.addEventListener('touchcancel', clearDragVisuals);
+      }
+
+      function updateSelectionAndRotationIndicators(syncRangeText = true) {
+        const selectedOneBased = [];
+        let rotatedCount = 0;
+
+        state.pages.forEach((p, idx) => {
+          if (p.selected) selectedOneBased.push(idx + 1);
+          if ((p.rotation || 0) !== 0) rotatedCount++;
+        });
+
+        const selCount = selectedOneBased.length;
+        document.getElementById('selectionCountBadge').textContent = `${selCount} ページ選択中`;
+        document.getElementById('rotateSelectedBadge').textContent = `${selCount} ページ選択`;
+        document.getElementById('rotateModifiedCountLabel').textContent = `${rotatedCount} / ${state.pages.length} ページ`;
+
+        if (syncRangeText) {
+          splitRangeInput.value = indicesToRangeString(selectedOneBased);
+        }
+      }
+
+      // Selection Chips & Order Buttons
+      document.querySelectorAll('[data-select-action]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const act = btn.dataset.selectAction;
+          state.pages.forEach((p, idx) => {
+            const no = idx + 1;
+            if (act === 'all') p.selected = true;
+            else if (act === 'none') p.selected = false;
+            else if (act === 'odd') p.selected = no % 2 === 1;
+            else if (act === 'even') p.selected = no % 2 === 0;
+          });
+          refreshAllViews({ syncRangeText: true });
+        });
+      });
+
+      function sortPagesByFilename() {
+        state.pages.sort((a, b) => {
+          const cmp = a.sourceName.localeCompare(b.sourceName, 'ja', { numeric: true });
+          return cmp !== 0 ? cmp : a.originalPageNum - b.originalPageNum;
+        });
+        refreshAllViews({ syncRangeText: true });
+        showSnackbar('ファイル名順に並び替えました。');
+      }
+
+      function resetPagesToOriginalOrder() {
+        state.pages.sort((a, b) => a.initialSequence - b.initialSequence);
+        refreshAllViews({ syncRangeText: true });
+        showSnackbar('読み込んだ元の順番に戻しました。');
+      }
+
+      document.getElementById('sortByNameBtn').addEventListener('click', sortPagesByFilename);
+      document.getElementById('mergeOrderNameBtn').addEventListener('click', sortPagesByFilename);
+      document.getElementById('resetOrderBtn').addEventListener('click', resetPagesToOriginalOrder);
+      document.getElementById('mergeOrderOriginalBtn').addEventListener('click', resetPagesToOriginalOrder);
+
+      document.getElementById('mergeOrderReverseBtn').addEventListener('click', () => {
+        state.pages.reverse();
+        refreshAllViews({ syncRangeText: true });
+        showSnackbar('ページの並び順を反転しました。');
+      });
+
+      // Clear All Pages with Instant Undo
+      document.getElementById('clearAllPagesBtn').addEventListener('click', () => {
+        if (!state.pages.length) return;
+        const backupPages = [...state.pages];
+        state.pages = [];
+        document.getElementById('outputResultBox').classList.add('hidden');
+        document.getElementById('emptyUploadSection').classList.remove('hidden');
+        document.getElementById('workspaceSection').classList.add('hidden');
+        document.getElementById('workspaceSection').classList.remove('grid');
+        refreshAllViews();
+
+        showSnackbar('すべてのページをクリアしました。', {
+          onUndo: () => {
+            state.pages = backupPages;
+            refreshAllViews({ syncRangeText: true });
+          }
+        });
+      });
+
+      // =========================================================================
+      // REQUIREMENT 4: ZOOM PREVIEW LIGHTBOX MODAL + MAGNIFICATION SLIDER (つまみ)
+      // =========================================================================
+      const zoomModal = document.getElementById('zoomModal');
+      const zoomViewport = document.getElementById('zoomViewport');
+      const zoomStageBox = document.getElementById('zoomStageBox');
+      const zoomPdfCanvas = document.getElementById('zoomPdfCanvas');
+      const zoomImgEl = document.getElementById('zoomImgEl');
+      const zoomLoadingOverlay = document.getElementById('zoomLoadingOverlay');
+      const zoomRangeSlider = document.getElementById('zoomRangeSlider');
+      const zoomPercentLabel = document.getElementById('zoomPercentLabel');
+
+      function updateSliderTrackFill(val) {
+        const pct = ((val - 25) / (400 - 25)) * 100;
+        zoomRangeSlider.style.setProperty('--slider-pct', `${pct}%`);
+      }
+
+      function computeZoomBaseFit() {
+        const item = state.pages[state.zoom.pageIndex];
+        if (!item) return;
+        const isSideways = item.rotation === 90 || item.rotation === 270;
+        const effW = isSideways ? state.zoom.rawHeight : state.zoom.rawWidth;
+        const effH = isSideways ? state.zoom.rawWidth : state.zoom.rawHeight;
+
+        const availW = Math.max(220, zoomViewport.clientWidth - 72);
+        const availH = Math.max(220, zoomViewport.clientHeight - 56);
+        const fitScale = Math.min(availW / Math.max(1, effW), availH / Math.max(1, effH));
+
+        state.zoom.baseFitW = Math.max(120, Math.round(effW * fitScale));
+        state.zoom.baseFitH = Math.max(120, Math.round(effH * fitScale));
+      }
+
+      function applyZoomGeometry(preserveCenter = true) {
+        const item = state.pages[state.zoom.pageIndex];
+        if (!item) return;
+
+        // Record current viewport center ratio before resizing
+        let ratioX = 0.5;
+        let ratioY = 0.5;
+        if (preserveCenter && zoomViewport.scrollWidth > zoomViewport.clientWidth) {
+          ratioX = (zoomViewport.scrollLeft + zoomViewport.clientWidth / 2) / zoomViewport.scrollWidth;
+        }
+        if (preserveCenter && zoomViewport.scrollHeight > zoomViewport.clientHeight) {
+          ratioY = (zoomViewport.scrollTop + zoomViewport.clientHeight / 2) / zoomViewport.scrollHeight;
+        }
+
+        const factor = state.zoom.percent / 100;
+        const outerW = Math.round(state.zoom.baseFitW * factor);
+        const outerH = Math.round(state.zoom.baseFitH * factor);
+
+        zoomStageBox.style.width = `${outerW}px`;
+        zoomStageBox.style.height = `${outerH}px`;
+
+        const activeMedia = item.kind === 'pdf' ? zoomPdfCanvas : zoomImgEl;
+        const isSideways = item.rotation === 90 || item.rotation === 270;
+
+        // Swap inner element width/height when rotated 90 or 270 so rotated bounding box fits outerW x outerH seamlessly
+        if (isSideways) {
+          activeMedia.style.width = `${outerH}px`;
+          activeMedia.style.height = `${outerW}px`;
+        } else {
+          activeMedia.style.width = `${outerW}px`;
+          activeMedia.style.height = `${outerH}px`;
+        }
+        activeMedia.style.transform = `rotate(${item.rotation || 0}deg)`;
+
+        zoomRangeSlider.value = String(state.zoom.percent);
+        zoomPercentLabel.textContent = `${state.zoom.percent}%`;
+        updateSliderTrackFill(state.zoom.percent);
+
+        if (preserveCenter) {
+          requestAnimationFrame(() => {
+            if (zoomViewport.scrollWidth > zoomViewport.clientWidth) {
+              zoomViewport.scrollLeft = ratioX * zoomViewport.scrollWidth - zoomViewport.clientWidth / 2;
+            }
+            if (zoomViewport.scrollHeight > zoomViewport.clientHeight) {
+              zoomViewport.scrollTop = ratioY * zoomViewport.scrollHeight - zoomViewport.clientHeight / 2;
+            }
+          });
+        }
+      }
+
+      function setZoomPercent(newVal, preserveCenter = true) {
+        const clamped = Math.min(400, Math.max(25, Math.round(newVal / 5) * 5));
+        state.zoom.percent = clamped;
+        applyZoomGeometry(preserveCenter);
+      }
+
+      function updateZoomModalHeaderUI() {
+        const item = state.pages[state.zoom.pageIndex];
+        if (!item) return;
+
+        document.getElementById('zoomPageBadge').textContent = `${state.zoom.pageIndex + 1} / ${state.pages.length} ページ`;
+        const originCaption = item.kind === 'pdf' && item.sourceTotalPages > 1
+          ? `${item.sourceName}（元 ${item.originalPageNum} ページ目）`
+          : item.sourceName;
+        document.getElementById('zoomSourceTitle').textContent = originCaption;
+
+        const rotLabel = formatRotBadge(item.rotation);
+        const rotBadge = document.getElementById('zoomRotBadge');
+        if (rotLabel) {
+          rotBadge.textContent = `回転 ${rotLabel}`;
+          rotBadge.classList.remove('hidden');
+        } else {
+          rotBadge.classList.add('hidden');
+        }
+
+        const selBtn = document.getElementById('zoomToggleSelectBtn');
+        const selIcon = document.getElementById('zoomToggleSelectIcon');
+        const selText = document.getElementById('zoomToggleSelectText');
+        if (item.selected) {
+          selBtn.className = 'ripple px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border border-md-primaryContainer bg-md-primaryContainer text-md-onPrimaryContainer transition-colors';
+          selIcon.textContent = 'check_box';
+          selText.textContent = '選択中';
+        } else {
+          selBtn.className = 'ripple px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 border border-white/25 bg-white/10 hover:bg-white/20 text-white transition-colors';
+          selIcon.textContent = 'check_box_outline_blank';
+          selText.textContent = 'このページを選択';
+        }
+
+        document.getElementById('zoomPrevBtn').disabled = state.zoom.pageIndex <= 0;
+        document.getElementById('zoomNextBtn').disabled = state.zoom.pageIndex >= state.pages.length - 1;
+      }
+
+      async function renderZoomModalPage() {
+        const item = state.pages[state.zoom.pageIndex];
+        if (!item) return;
+
+        const token = ++state.zoom.renderToken;
+        if (state.zoom.activePdfRenderTask) {
+          try { state.zoom.activePdfRenderTask.cancel(); } catch (_) {}
+          state.zoom.activePdfRenderTask = null;
+        }
+
+        updateZoomModalHeaderUI();
+        const source = state.sources.get(item.sourceId);
+        if (!source) return;
+
+        if (item.kind === 'image') {
+          zoomLoadingOverlay.classList.add('hidden');
+          zoomPdfCanvas.classList.add('hidden');
+          zoomImgEl.classList.remove('hidden');
+          zoomImgEl.src = source.objectUrl;
+          state.zoom.rawWidth = source.naturalWidth || 800;
+          state.zoom.rawHeight = source.naturalHeight || 800;
+          computeZoomBaseFit();
+          applyZoomGeometry(false);
+          zoomViewport.scrollTop = 0;
+          zoomViewport.scrollLeft = 0;
+        } else {
+          zoomImgEl.classList.add('hidden');
+          zoomPdfCanvas.classList.remove('hidden');
+          zoomLoadingOverlay.classList.remove('hidden');
+
+          try {
+            const page = await source.pdfProxy.getPage(item.originalPageNum);
+            if (token !== state.zoom.renderToken) return;
+
+            const unscaled = page.getViewport({ scale: 1 });
+            state.zoom.rawWidth = unscaled.width;
+            state.zoom.rawHeight = unscaled.height;
+            computeZoomBaseFit();
+            applyZoomGeometry(false);
+
+            // Render high-resolution canvas (up to ~2600px max dimension) so zooming to 400% stays sharp
+            const maxDim = Math.max(unscaled.width, unscaled.height);
+            const hiScale = Math.min(3.2, Math.max(2.0, 2400 / maxDim));
+            const hiViewport = page.getViewport({ scale: hiScale });
+
+            zoomPdfCanvas.width = hiViewport.width;
+            zoomPdfCanvas.height = hiViewport.height;
+            const ctx = zoomPdfCanvas.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, zoomPdfCanvas.width, zoomPdfCanvas.height);
+
+            const renderTask = page.render({ canvasContext: ctx, viewport: hiViewport });
+            state.zoom.activePdfRenderTask = renderTask;
+            await renderTask.promise;
+            if (token !== state.zoom.renderToken) return;
+          } catch (_) {
+            // Cancelled or minor render error
+          } finally {
+            if (token === state.zoom.renderToken) {
+              zoomLoadingOverlay.classList.add('hidden');
+            }
+          }
+        }
+      }
+
+      function openZoomModal(index) {
+        if (index < 0 || index >= state.pages.length) return;
+        state.zoom.isOpen = true;
+        state.zoom.pageIndex = index;
+        state.zoom.percent = 100;
+        zoomModal.classList.remove('hidden');
+        zoomModal.classList.add('flex');
+        document.body.style.overflow = 'hidden';
+        renderZoomModalPage();
+      }
+
+      function closeZoomModal() {
+        state.zoom.isOpen = false;
+        if (state.zoom.activePdfRenderTask) {
+          try { state.zoom.activePdfRenderTask.cancel(); } catch (_) {}
+          state.zoom.activePdfRenderTask = null;
+        }
+        zoomModal.classList.add('hidden');
+        zoomModal.classList.remove('flex');
+        document.body.style.overflow = '';
+      }
+
+      // Zoom Slider & Buttons Events
+      zoomRangeSlider.addEventListener('input', () => {
+        setZoomPercent(parseInt(zoomRangeSlider.value, 10) || 100, true);
+      });
+
+      document.getElementById('zoomMinusBtn').addEventListener('click', () => {
+        setZoomPercent(state.zoom.percent - 15, true);
+      });
+
+      document.getElementById('zoomPlusBtn').addEventListener('click', () => {
+        setZoomPercent(state.zoom.percent + 15, true);
+      });
+
+      document.getElementById('zoomResetFitBtn').addEventListener('click', () => {
+        computeZoomBaseFit();
+        setZoomPercent(100, false);
+        zoomViewport.scrollLeft = 0;
+        zoomViewport.scrollTop = 0;
+      });
+
+      // Mouse Wheel Zoom (with Ctrl/Meta or convenience wheel when holding Ctrl)
+      zoomViewport.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          const delta = e.deltaY < 0 ? 15 : -15;
+          setZoomPercent(state.zoom.percent + delta, true);
+        }
+      }, { passive: false });
+
+      // Grab-to-Pan Dragging inside Zoom Viewport
+      zoomViewport.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        state.zoom.isPanning = true;
+        state.zoom.panStartX = e.clientX;
+        state.zoom.panStartY = e.clientY;
+        state.zoom.panScrollLeft = zoomViewport.scrollLeft;
+        state.zoom.panScrollTop = zoomViewport.scrollTop;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!state.zoom.isPanning) return;
+        const dx = e.clientX - state.zoom.panStartX;
+        const dy = e.clientY - state.zoom.panStartY;
+        zoomViewport.scrollLeft = state.zoom.panScrollLeft - dx;
+        zoomViewport.scrollTop = state.zoom.panScrollTop - dy;
+      });
+
+      window.addEventListener('mouseup', () => {
+        state.zoom.isPanning = false;
+      });
+
+      // Backdrop Click to Close (Only when clicking empty dark area, not after panning)
+      zoomViewport.addEventListener('click', (e) => {
+        if (e.target === zoomViewport && Math.abs(e.clientX - state.zoom.panStartX) < 5 && Math.abs(e.clientY - state.zoom.panStartY) < 5) {
+          closeZoomModal();
+        }
+      });
+
+      document.getElementById('zoomCloseBtn').addEventListener('click', closeZoomModal);
+
+      document.getElementById('zoomPrevBtn').addEventListener('click', () => {
+        if (state.zoom.pageIndex > 0) {
+          state.zoom.pageIndex--;
+          renderZoomModalPage();
+        }
+      });
+
+      document.getElementById('zoomNextBtn').addEventListener('click', () => {
+        if (state.zoom.pageIndex < state.pages.length - 1) {
+          state.zoom.pageIndex++;
+          renderZoomModalPage();
+        }
+      });
+
+      // Toggle Selection & Rotate Right Inside Zoom Modal
+      document.getElementById('zoomToggleSelectBtn').addEventListener('click', () => {
+        const item = state.pages[state.zoom.pageIndex];
+        if (!item) return;
+        item.selected = !item.selected;
+        updateZoomModalHeaderUI();
+        refreshAllViews({ syncRangeText: true });
+      });
+
+      document.getElementById('zoomRotateLeftBtn').addEventListener('click', () => {
+        const item = state.pages[state.zoom.pageIndex];
+        if (!item) return;
+        item.rotation = (((item.rotation || 0) - 90) % 360 + 360) % 360;
+        computeZoomBaseFit();
+        applyZoomGeometry(false);
+        updateZoomModalHeaderUI();
+        refreshAllViews({ syncRangeText: false });
+      });
+
+      document.getElementById('zoomRotateRightBtn').addEventListener('click', () => {
+        const item = state.pages[state.zoom.pageIndex];
+        if (!item) return;
+        item.rotation = (((item.rotation || 0) + 90) % 360 + 360) % 360;
+        computeZoomBaseFit();
+        applyZoomGeometry(false);
+        updateZoomModalHeaderUI();
+        refreshAllViews({ syncRangeText: false });
+      });
+
+      // Keyboard Shortcuts for Zoom Modal (Esc, ArrowLeft, ArrowRight, +, -)
+      window.addEventListener('keydown', (e) => {
+        if (!state.zoom.isOpen) return;
+        if (e.key === 'Escape') {
+          closeZoomModal();
+        } else if (e.key === 'ArrowLeft') {
+          if (state.zoom.pageIndex > 0) {
+            state.zoom.pageIndex--;
+            renderZoomModalPage();
+          }
+        } else if (e.key === 'ArrowRight') {
+          if (state.zoom.pageIndex < state.pages.length - 1) {
+            state.zoom.pageIndex++;
+            renderZoomModalPage();
+          }
+        } else if (e.key === '+' || e.key === '=') {
+          setZoomPercent(state.zoom.percent + 15, true);
+        } else if (e.key === '-') {
+          setZoomPercent(state.zoom.percent - 15, true);
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.zoom.isOpen) {
+          computeZoomBaseFit();
+          applyZoomGeometry(false);
+        }
+      });
+
+      // =========================================================================
+      // REQUIREMENT 2: 3 WORKING TABS & CONTEXTUAL CONTROLS (SHARED DATA)
+      // =========================================================================
+      const mainTabBtns = document.querySelectorAll('.main-tab-btn');
+
+      mainTabBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.mainTab;
+          state.activeTab = tab;
+
+          mainTabBtns.forEach((b) => {
+            const active = b.dataset.mainTab === tab;
+            if (active) {
+              b.className = 'main-tab-btn ripple ripple-dark px-3 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all bg-md-primaryContainer text-md-onPrimaryContainer shadow-sm';
+            } else {
+              b.className = 'main-tab-btn ripple ripple-dark px-3 sm:px-5 py-2 rounded-full text-xs sm:text-sm font-medium flex items-center justify-center gap-1.5 transition-all text-md-textSub hover:text-md-textMain';
+            }
+          });
+
+          document.getElementById('side-panel-split').classList.toggle('hidden', tab !== 'split');
+          document.getElementById('side-panel-merge').classList.toggle('hidden', tab !== 'merge');
+          document.getElementById('side-panel-rotate').classList.toggle('hidden', tab !== 'rotate');
+          updatePrimaryActionUI();
+        });
+      });
+
+      // Output Format Toggle (PDF vs Image)
+      document.querySelectorAll('.out-format-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.outputFormat = btn.dataset.outFormat;
+          document.querySelectorAll('.out-format-btn').forEach((b) => {
+            const active = b.dataset.outFormat === state.outputFormat;
+            if (active) {
+              b.classList.add('bg-md-primary', 'text-md-onPrimary', 'font-bold', 'shadow-sm');
+              b.classList.remove('text-md-textSub', 'font-medium');
+            } else {
+              b.classList.remove('bg-md-primary', 'text-md-onPrimary', 'font-bold', 'shadow-sm');
+              b.classList.add('text-md-textSub', 'font-medium');
+            }
+          });
+          document.getElementById('pdfSizeOptionBox').classList.toggle('hidden', state.outputFormat !== 'pdf');
+          document.getElementById('imageFormatOptionBox').classList.toggle('hidden', state.outputFormat !== 'image');
+          updatePrimaryActionUI();
+        });
+      });
+
+      document.getElementById('outputBaseNameInput').addEventListener('input', (e) => {
+        state.outputBaseNameEdited = e.target.value.trim().length > 0;
+      });
+
+      function updatePrimaryActionUI() {
+        const iconEl = document.getElementById('primaryExecuteIcon');
+        const textEl = document.getElementById('primaryExecuteText');
+        const isPdf = state.outputFormat === 'pdf';
+
+        if (state.activeTab === 'split') {
+          iconEl.textContent = 'content_cut';
+          textEl.textContent = isPdf ? '分割・抽出してPDFを保存' : '分割・抽出して画像を保存';
+        } else if (state.activeTab === 'merge') {
+          iconEl.textContent = 'merge';
+          textEl.textContent = isPdf ? '1つのPDFにまとめて保存' : '連番画像としてまとめて保存';
+        } else {
+          iconEl.textContent = 'save';
+          textEl.textContent = isPdf ? '回転を適用してPDFを保存' : '回転を適用して画像を保存';
+        }
+      }
+
+      // Split Sub-modes & Two-way Range Sync
+      document.querySelectorAll('.split-submode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.splitSubmode;
+          state.splitSubMode = mode;
+          document.querySelectorAll('.split-submode-btn').forEach((b) => {
+            const active = b.dataset.splitSubmode === mode;
+            b.classList.toggle('bg-md-primaryContainer', active);
+            b.classList.toggle('text-md-onPrimaryContainer', active);
+            b.classList.toggle('text-md-textSub', !active);
+          });
+          document.getElementById('split-subpanel-range').classList.toggle('hidden', mode !== 'range');
+          document.getElementById('split-subpanel-even').classList.toggle('hidden', mode !== 'even');
+          document.getElementById('split-subpanel-group').classList.toggle('hidden', mode !== 'group');
+        });
+      });
+
+      splitRangeInput.addEventListener('input', () => {
+        const segs = parsePageRanges(splitRangeInput.value, state.pages.length, false);
+        const set = new Set();
+        segs.forEach((s) => s.pages.forEach((p) => set.add(p)));
+        state.pages.forEach((item, idx) => {
+          item.selected = set.has(idx + 1);
+        });
+        refreshAllViews({ syncRangeText: false });
+      });
+
+      const splitEvenStepInput = document.getElementById('splitEvenStepInput');
+      function updateEvenSplitSummary() {
+        const total = state.pages.length;
+        if (!total) return;
+        const step = Math.max(1, parseInt(splitEvenStepInput.value, 10) || 1);
+        const count = Math.ceil(total / step);
+        document.getElementById('splitEvenSummary').textContent =
+          `全 ${total} ページを ${step} ページずつ、合計 ${count} グループに分割します。`;
+      }
+      splitEvenStepInput.addEventListener('input', updateEvenSplitSummary);
+
+      document.querySelectorAll('[data-even-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          splitEvenStepInput.value = btn.dataset.evenPreset;
+          updateEvenSplitSummary();
+        });
+      });
+
+      // Custom Named Groups
+      const splitGroupList = document.getElementById('splitGroupList');
+      function initDefaultSplitGroups() {
+        splitGroupList.innerHTML = '';
+        const total = Math.max(1, state.pages.length);
+        if (total <= 1) {
+          addSplitGroupRow('パート1', '1');
+        } else {
+          const mid = Math.ceil(total / 2);
+          addSplitGroupRow('パート1', mid === 1 ? '1' : `1-${mid}`);
+          addSplitGroupRow('パート2', mid + 1 === total ? `${total}` : `${mid + 1}-${total}`);
+        }
+      }
+
+      function addSplitGroupRow(defaultName = '', defaultRange = '') {
+        const idx = splitGroupList.children.length + 1;
+        const row = document.createElement('div');
+        row.className = 'split-group-row p-3 rounded-xl bg-md-container space-y-2';
+        row.innerHTML = `
+          <div class="flex items-center gap-2">
+            <input type="text" class="group-name w-full px-2.5 py-1.5 rounded-lg border border-md-outline bg-md-surface text-xs font-medium text-md-textMain focus:border-md-primary outline-none"
+                   placeholder="名前 (例: 第${idx}章)" value="${defaultName}">
+            <button type="button" class="remove-group-btn w-7 h-7 rounded-full hover:bg-md-containerHigh text-md-textSub hover:text-md-error flex items-center justify-center shrink-0" title="削除">
+              <span class="material-symbols-outlined text-[18px]">delete</span>
+            </button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <input type="text" class="group-range w-full px-2.5 py-1.5 rounded-lg border border-md-outline bg-md-surface text-xs text-md-textMain focus:border-md-primary outline-none"
+                   placeholder="範囲 (例: 1-3, 5)" value="${defaultRange}">
+            <button type="button" class="apply-sel-btn ripple ripple-dark px-2.5 py-1.5 rounded-lg border border-md-outline bg-md-surface hover:bg-md-primaryContainer/50 text-[11px] font-bold text-md-primary shrink-0">
+              選択を反映
+            </button>
+          </div>
+        `;
+        row.querySelector('.remove-group-btn').addEventListener('click', () => {
+          if (splitGroupList.children.length <= 1) {
+            showSnackbar('最低1つのグループが必要です。', { isError: true });
+            return;
+          }
+          row.remove();
+        });
+        row.querySelector('.apply-sel-btn').addEventListener('click', () => {
+          const sel = [];
+          state.pages.forEach((p, i) => { if (p.selected) sel.push(i + 1); });
+          if (!sel.length) {
+            showSnackbar('左のページカードでチェックを入れてください。', { isError: true });
+            return;
+          }
+          row.querySelector('.group-range').value = indicesToRangeString(sel);
+        });
+        splitGroupList.appendChild(row);
+      }
+
+      document.getElementById('splitAddGroupBtn').addEventListener('click', () => {
+        addSplitGroupRow(`パート${splitGroupList.children.length + 1}`, '');
+      });
+
+      // Bulk Rotation Buttons (Rotate Panel)
+      document.getElementById('rotateSelLeftBtn').addEventListener('click', () => {
+        const targets = state.pages.filter((p) => p.selected);
+        if (!targets.length) {
+          showSnackbar('回転したいページの左上チェックを選んでください。', { isError: true });
+          return;
+        }
+        targets.forEach((p) => { p.rotation = (((p.rotation || 0) - 90) % 360 + 360) % 360; });
+        refreshAllViews({ syncRangeText: false });
+      });
+
+      document.getElementById('rotateSelRightBtn').addEventListener('click', () => {
+        const targets = state.pages.filter((p) => p.selected);
+        if (!targets.length) {
+          showSnackbar('回転したいページの左上チェックを選んでください。', { isError: true });
+          return;
+        }
+        targets.forEach((p) => { p.rotation = (((p.rotation || 0) + 90) % 360 + 360) % 360; });
+        refreshAllViews({ syncRangeText: false });
+      });
+
+      document.getElementById('rotateAllLeftBtn').addEventListener('click', () => {
+        state.pages.forEach((p) => { p.rotation = (((p.rotation || 0) - 90) % 360 + 360) % 360; });
+        refreshAllViews({ syncRangeText: false });
+      });
+
+      document.getElementById('rotateAllRightBtn').addEventListener('click', () => {
+        state.pages.forEach((p) => { p.rotation = (((p.rotation || 0) + 90) % 360 + 360) % 360; });
+        refreshAllViews({ syncRangeText: false });
+      });
+
+      document.getElementById('rotateResetAllBtn').addEventListener('click', () => {
+        state.pages.forEach((p) => { p.rotation = 0; });
+        refreshAllViews({ syncRangeText: false });
+        showSnackbar('すべての回転角度を元に戻しました。');
+      });
+
+      // =========================================================================
+      // EXPORT ENGINE: UNIFIED PDF & IMAGE GENERATION (SUPPORTS WEBP/PNG/JPG + PDF)
+      // =========================================================================
+      function canvasToUint8Array(canvas, mimeType, quality = 0.92) {
+        return new Promise((resolve, reject) => {
+          canvas.toBlob(async (blob) => {
+            if (!blob) {
+              reject(new Error('画像データの書き出しに失敗しました。'));
+              return;
+            }
+            const buf = await blob.arrayBuffer();
+            resolve(new Uint8Array(buf));
+          }, mimeType, quality);
+        });
+      }
+
+      // Render an Image source rotated clockwise by rotationDeg onto a clean RGB canvas
+      async function renderImageSourceToCanvas(source, rotationDeg, maxDimension = 3600) {
+        const img = await loadImageElement(source.objectUrl);
+        const origW = img.naturalWidth || 800;
+        const origH = img.naturalHeight || 800;
+        const downScale = Math.min(1, maxDimension / Math.max(origW, origH));
+        const drawW = Math.max(1, Math.round(origW * downScale));
+        const drawH = Math.max(1, Math.round(origH * downScale));
+
+        const rot = ((rotationDeg % 360) + 360) % 360;
+        const isSideways = rot === 90 || rot === 270;
+        const canvas = document.createElement('canvas');
+        canvas.width = isSideways ? drawH : drawW;
+        canvas.height = isSideways ? drawW : drawH;
+
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.translate(canvas.width / 2, canvas.height / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+        return canvas;
+      }
+
+      // Build a single PDF Uint8Array from an ordered array of PageItem objects
+      async function buildPdfDocumentBytes(pageItems, pageSizeMode) {
+        const outDoc = await PDFLib.PDFDocument.create();
+        const loadedSrcDocs = new Map();
+
+        const A4_PORTRAIT = [595.28, 841.89];
+        const A4_LANDSCAPE = [841.89, 595.28];
+
+        for (const item of pageItems) {
+          const source = state.sources.get(item.sourceId);
+          if (!source) continue;
+
+          if (item.kind === 'pdf') {
+            if (!loadedSrcDocs.has(source.id)) {
+              loadedSrcDocs.set(source.id, await PDFLib.PDFDocument.load(source.pdfBytes.slice()));
+            }
+            const srcDoc = loadedSrcDocs.get(source.id);
+
+            if (pageSizeMode === 'original') {
+              const [copied] = await outDoc.copyPages(srcDoc, [item.originalPageNum - 1]);
+              if (item.rotation) {
+                const cur = copied.getRotation().angle || 0;
+                copied.setRotation(PDFLib.degrees(((cur + item.rotation) % 360 + 360) % 360));
+              }
+              outDoc.addPage(copied);
+            } else {
+              // Embed vector PDF page fitted & centered onto A4 Portrait or A4 Landscape
+              const [targetW, targetH] = pageSizeMode === 'a4-landscape' ? A4_LANDSCAPE : A4_PORTRAIT;
+              const srcPage = srcDoc.getPage(item.originalPageNum - 1);
+              const origAngle = srcPage.getRotation().angle || 0;
+              const totalCw = (((origAngle + (item.rotation || 0)) % 360) + 360) % 360;
+
+              const [embPage] = await outDoc.embedPdf(source.pdfBytes.slice(), [item.originalPageNum - 1]);
+              const w = embPage.width;
+              const h = embPage.height;
+              const effW = (totalCw === 90 || totalCw === 270) ? h : w;
+              const effH = (totalCw === 90 || totalCw === 270) ? w : h;
+
+              const scale = Math.min(targetW / effW, targetH / effH);
+              const boxW = effW * scale;
+              const boxH = effH * scale;
+              const cx = (targetW - boxW) / 2;
+              const cy = (targetH - boxH) / 2;
+
+              const newPage = outDoc.addPage([targetW, targetH]);
+              if (totalCw === 0) {
+                newPage.drawPage(embPage, { x: cx, y: cy, width: w * scale, height: h * scale, rotate: PDFLib.degrees(0) });
+              } else if (totalCw === 90) {
+                newPage.drawPage(embPage, { x: cx, y: cy + w * scale, width: w * scale, height: h * scale, rotate: PDFLib.degrees(-90) });
+              } else if (totalCw === 180) {
+                newPage.drawPage(embPage, { x: cx + w * scale, y: cy + h * scale, width: w * scale, height: h * scale, rotate: PDFLib.degrees(180) });
+              } else if (totalCw === 270) {
+                newPage.drawPage(embPage, { x: cx + h * scale, y: cy, width: w * scale, height: h * scale, rotate: PDFLib.degrees(90) });
+              }
+            }
+          } else if (item.kind === 'image') {
+            // Convert via Canvas (bakes rotation + converts WebP/GIF/BMP/CMYK cleanly for pdf-lib)
+            const canvas = await renderImageSourceToCanvas(source, item.rotation || 0);
+            const isJpeg = /jpe?g/i.test(source.mimeType || '');
+            const imgBytes = await canvasToUint8Array(canvas, isJpeg ? 'image/jpeg' : 'image/png', 0.92);
+            const embeddedImg = isJpeg
+              ? await outDoc.embedJpg(imgBytes)
+              : await outDoc.embedPng(imgBytes);
+
+            if (pageSizeMode === 'original') {
+              const ptW = Math.max(72, canvas.width * 0.75);
+              const ptH = Math.max(72, canvas.height * 0.75);
+              const page = outDoc.addPage([ptW, ptH]);
+              page.drawImage(embeddedImg, { x: 0, y: 0, width: ptW, height: ptH });
+            } else {
+              const [targetW, targetH] = pageSizeMode === 'a4-landscape' ? A4_LANDSCAPE : A4_PORTRAIT;
+              const margin = 18;
+              const availW = targetW - margin * 2;
+              const availH = targetH - margin * 2;
+              const scale = Math.min(availW / canvas.width, availH / canvas.height);
+              const drawW = canvas.width * scale;
+              const drawH = canvas.height * scale;
+              const page = outDoc.addPage([targetW, targetH]);
+              page.drawImage(embeddedImg, {
+                x: (targetW - drawW) / 2,
+                y: (targetH - drawH) / 2,
+                width: drawW,
+                height: drawH
+              });
+            }
+          }
+        }
+
+        return await outDoc.save();
+      }
+
+      // Render a single PageItem to PNG or JPG Uint8Array
+      async function renderPageItemToImageBytes(item, ext) {
+        const source = state.sources.get(item.sourceId);
+        const mime = ext === 'jpg' ? 'image/jpeg' : 'image/png';
+
+        if (item.kind === 'image') {
+          const canvas = await renderImageSourceToCanvas(source, item.rotation || 0);
+          return await canvasToUint8Array(canvas, mime, 0.92);
+        } else {
+          const page = await source.pdfProxy.getPage(item.originalPageNum);
+          const baseRot = page.rotate || 0;
+          const totalRot = (((baseRot + (item.rotation || 0)) % 360) + 360) % 360;
+          const viewport = page.getViewport({ scale: 2.0, rotation: totalRot });
+          const canvas = document.createElement('canvas');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport }).promise;
+          return await canvasToUint8Array(canvas, mime, 0.92);
+        }
+      }
+
+      // Resolve target groups [{ nameSuffix, items: PageItem[] }] based on current active tab & settings
+      function resolveExportGroups() {
+        const total = state.pages.length;
+        if (!total) throw new Error('まずはPDFまたは画像ファイルを読み込んでください。');
+
+        if (state.activeTab === 'merge') {
+          return [{ suffix: '結合済み', items: [...state.pages] }];
+        }
+
+        if (state.activeTab === 'rotate') {
+          return [{ suffix: '回転済み', items: [...state.pages] }];
+        }
+
+        // state.activeTab === 'split'
+        if (state.splitSubMode === 'range') {
+          const segments = parsePageRanges(splitRangeInput.value, total, true);
+          const mergeType = document.querySelector('input[name="splitRangeMergeType"]:checked').value;
+
+          if (mergeType === 'merge') {
+            const items = [];
+            segments.forEach((seg) => {
+              seg.pages.forEach((p) => items.push(state.pages[p - 1]));
+            });
+            const label = segments.map((s) => s.label).join('_').slice(0, 36);
+            return [{ suffix: label, items }];
+          } else {
+            return segments.map((seg) => ({
+              suffix: seg.label,
+              items: seg.pages.map((p) => state.pages[p - 1])
+            }));
+          }
+        } else if (state.splitSubMode === 'even') {
+          const step = parseInt(splitEvenStepInput.value, 10);
+          if (!step || step < 1 || step > total) {
+            throw new Error(`分割ページ数は 1〜${total} の間で指定してください。`);
+          }
+          const groups = [];
+          for (let start = 1; start <= total; start += step) {
+            const end = Math.min(total, start + step - 1);
+            const items = [];
+            for (let p = start; p <= end; p++) items.push(state.pages[p - 1]);
+            groups.push({
+              suffix: start === end ? `p${start}` : `p${start}-${end}`,
+              items
+            });
+          }
+          return groups;
+        } else {
+          // Group mode
+          const rows = splitGroupList.querySelectorAll('.split-group-row');
+          if (!rows.length) throw new Error('グループを1つ以上追加してください。');
+          const groups = [];
+          let idx = 1;
+          for (const row of rows) {
+            const gName = row.querySelector('.group-name').value.trim() || `パート${idx}`;
+            const gRange = row.querySelector('.group-range').value.trim();
+            if (!gRange) throw new Error(`「${gName}」のページ範囲が空欄です。`);
+            const segs = parsePageRanges(gRange, total, true);
+            const items = [];
+            segs.forEach((s) => s.pages.forEach((p) => items.push(state.pages[p - 1])));
+            groups.push({ suffix: sanitizeBaseName(gName), items });
+            idx++;
+          }
+          return groups;
+        }
+      }
+
+      // Execute Primary Save Action
+      const primaryExecuteBtn = document.getElementById('primaryExecuteBtn');
+      const outputResultBox = document.getElementById('outputResultBox');
+      const outputResultTitle = document.getElementById('outputResultTitle');
+      const downloadAllZipBtn = document.getElementById('downloadAllZipBtn');
+      const outputResultList = document.getElementById('outputResultList');
+
+      primaryExecuteBtn.addEventListener('click', async () => {
+        if (!state.pages.length) return;
+
+        primaryExecuteBtn.disabled = true;
+        const origHtml = primaryExecuteBtn.innerHTML;
+        primaryExecuteBtn.innerHTML = '<span class="material-symbols-outlined animate-spin text-[20px]">progress_activity</span><span>ファイルを生成中...</span>';
+
+        try {
+          const groups = resolveExportGroups();
+          const baseName = sanitizeBaseName(document.getElementById('outputBaseNameInput').value || '編集済みファイル');
+          const rawOutputs = [];
+
+          if (state.outputFormat === 'pdf') {
+            const pageSizeMode = document.getElementById('pdfPageSizeSelect').value;
+            for (const grp of groups) {
+              const pdfBytes = await buildPdfDocumentBytes(grp.items, pageSizeMode);
+              const fName = groups.length === 1 && (state.activeTab === 'merge' || state.activeTab === 'rotate')
+                ? `${baseName}_${grp.suffix}.pdf`
+                : `${baseName}_${grp.suffix}.pdf`;
+              rawOutputs.push({
+                name: fName,
+                bytes: pdfBytes,
+                mimeType: 'application/pdf',
+                meta: `${grp.items.length}p`
+              });
+            }
+          } else {
+            const ext = document.getElementById('imageExtSelect').value; // 'png' | 'jpg'
+            const mime = ext === 'jpg' ? 'image/jpeg' : 'image/png';
+
+            for (const grp of groups) {
+              for (let i = 0; i < grp.items.length; i++) {
+                const imgBytes = await renderPageItemToImageBytes(grp.items[i], ext);
+                const padNum = String(i + 1).padStart(2, '0');
+                const namePart = grp.items.length === 1
+                  ? `${baseName}_${grp.suffix}.${ext}`
+                  : `${baseName}_${grp.suffix}_${padNum}.${ext}`;
+                rawOutputs.push({
+                  name: namePart,
+                  bytes: imgBytes,
+                  mimeType: mime,
+                  meta: ext.toUpperCase()
+                });
+              }
+            }
+          }
+
+          // Deduplicate any identical filenames
+          const used = new Map();
+          state.generatedFiles = rawOutputs.map((f) => {
+            let finalName = f.name;
+            if (used.has(finalName)) {
+              const c = used.get(finalName) + 1;
+              used.set(finalName, c);
+              finalName = finalName.replace(/(\.[a-z0-9]+)$/i, `_(${c})$1`);
+            } else {
+              used.set(finalName, 1);
+            }
+            return { ...f, name: finalName };
+          });
+
+          renderOutputResults(baseName);
+
+          if (state.generatedFiles.length === 1) {
+            const single = state.generatedFiles[0];
+            triggerDownload(single.bytes, single.name, single.mimeType);
+            showSnackbar(`「${single.name}」を保存しました。`);
+          } else {
+            showSnackbar(`${state.generatedFiles.length} 個のファイルを作成しました。ZIPで一括保存できます。`);
+          }
+        } catch (err) {
+          showSnackbar(err.message || '書き出し処理中にエラーが発生しました。', { isError: true });
+        } finally {
+          primaryExecuteBtn.disabled = false;
+          primaryExecuteBtn.innerHTML = origHtml;
+        }
+      });
+
+      function renderOutputResults(baseName) {
+        outputResultList.innerHTML = '';
+        outputResultBox.classList.remove('hidden');
+        const files = state.generatedFiles;
+        outputResultTitle.textContent = `${files.length} ファイルの出力準備が完了`;
+
+        if (files.length > 1) {
+          downloadAllZipBtn.classList.remove('hidden');
+          downloadAllZipBtn.classList.add('flex');
+          downloadAllZipBtn.dataset.zipName = `${baseName}_一式.zip`;
+        } else {
+          downloadAllZipBtn.classList.add('hidden');
+          downloadAllZipBtn.classList.remove('flex');
+        }
+
+        files.forEach((f) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-md-container text-xs';
+          row.innerHTML = `
+            <span class="font-medium text-md-textMain truncate" title="${f.name}">${f.name} (${f.meta})</span>
+            <button type="button" class="dl-item-btn ripple ripple-dark shrink-0 inline-flex items-center gap-1 px-3 py-1 rounded-full bg-md-secondaryContainer hover:bg-md-primaryContainer text-md-onSecondaryContainer font-bold transition-colors">
+              <span class="material-symbols-outlined text-[15px]">download</span>
+              <span>保存</span>
+            </button>
+          `;
+          row.querySelector('.dl-item-btn').addEventListener('click', () => {
+            triggerDownload(f.bytes, f.name, f.mimeType);
+          });
+          outputResultList.appendChild(row);
+        });
+      }
+
+      downloadAllZipBtn.addEventListener('click', async () => {
+        if (!state.generatedFiles.length) return;
+        downloadAllZipBtn.disabled = true;
+        try {
+          const zip = new JSZip();
+          state.generatedFiles.forEach((f) => zip.file(f.name, f.bytes));
+          const zipBytes = await zip.generateAsync({ type: 'uint8array' });
+          const zipName = downloadAllZipBtn.dataset.zipName || '編集済み一式.zip';
+          triggerDownload(zipBytes, zipName, 'application/zip');
+          showSnackbar('ZIPファイルの一括保存を開始しました。');
+        } catch (err) {
+          showSnackbar('ZIPファイルの作成に失敗しました。', { isError: true });
+        } finally {
+          downloadAllZipBtn.disabled = false;
+        }
+      });
+
+    })();
+  </script>
+</body>
+</html>
